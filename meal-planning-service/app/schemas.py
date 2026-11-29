@@ -9,6 +9,20 @@ MealMode = Literal["dine_in", "takeaway"]
 class RecommendationRequest(BaseModel):
     origin: str = Field(min_length=1, max_length=100)
     destination: str = Field(min_length=1, max_length=100)
+    origin_lat: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
+    origin_lon: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
+    destination_lat: float | None = Field(
+        default=None,
+        ge=-90,
+        le=90,
+        allow_inf_nan=False,
+    )
+    destination_lon: float | None = Field(
+        default=None,
+        ge=-180,
+        le=180,
+        allow_inf_nan=False,
+    )
     ready_time: time
     class_start: time
     buffer_minutes: int = Field(ge=0)
@@ -24,6 +38,16 @@ class RecommendationRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_same_day_schedule(self) -> "RecommendationRequest":
+        coordinates = (
+            self.origin_lat,
+            self.origin_lon,
+            self.destination_lat,
+            self.destination_lon,
+        )
+        if any(value is not None for value in coordinates) and any(
+            value is None for value in coordinates
+        ):
+            raise ValueError("All four location coordinates must be provided together.")
         if self.ready_time.tzinfo is not None or self.class_start.tzinfo is not None:
             raise ValueError("Times must be local times without a timezone.")
         if self.ready_time.second or self.ready_time.microsecond:
@@ -61,6 +85,33 @@ class RestaurantsResponse(BaseModel):
     restaurants: tuple[Restaurant, ...]
 
 
+class OSMRestaurant(BaseModel):
+    osm_id: int = Field(gt=0)
+    osm_type: Literal["node", "way", "relation"]
+    name: str = Field(min_length=1)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    amenity: Literal["restaurant", "cafe", "fast_food", "food_court"]
+    cuisine: str | None = None
+    opening_hours: str | None = None
+    website: str | None = None
+    phone: str | None = None
+    street: str | None = None
+
+
+class OSMSearchCenter(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+class OSMRestaurantsResponse(BaseModel):
+    data_source: Literal["openstreetmap"] = "openstreetmap"
+    attribution: str
+    center: OSMSearchCenter
+    radius_m: int = Field(gt=0)
+    restaurants: tuple[OSMRestaurant, ...]
+
+
 class RestaurantAvailabilityResponse(BaseModel):
     data_source: Literal["sample"]
     restaurant_id: str
@@ -72,15 +123,22 @@ class RestaurantAvailabilityResponse(BaseModel):
 
 
 class RouteEstimateResponse(BaseModel):
-    data_source: Literal["sample"]
+    data_source: Literal["sample", "coordinate_estimate"] = "sample"
     origin: str
     destination: str
     walking_minutes: int = Field(ge=0)
+    distance_km: float | None = Field(default=None, ge=0)
+    walking_speed_kmh: float | None = Field(default=None, gt=0)
 
 
 class Recommendation(BaseModel):
     restaurant_id: str
     restaurant_name: str
+    data_source: Literal["sample", "openstreetmap"] = "sample"
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    opening_hours: str | None = None
+    operational_data_status: Literal["verified", "unverified"] = "verified"
     travel_to_restaurant_minutes: int
     waiting_minutes: int
     meal_duration_minutes: int
@@ -90,6 +148,9 @@ class Recommendation(BaseModel):
 
 
 class RecommendationsResponse(BaseModel):
+    data_source: Literal["sample", "openstreetmap"] = "sample"
+    attribution: str | None = None
+    estimation_notes: list[str] | None = None
     success: bool
     recommendations: list[Recommendation]
     unavailable_reasons: list[str]

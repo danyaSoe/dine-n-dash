@@ -2,14 +2,28 @@
 
 from typing import Final
 
-LOCATIONS: Final[tuple[dict[str, str], ...]] = (
-    {"id": "LABTEK_V", "name": "Labtek V"},
-    {"id": "LABTEK_VIII", "name": "Labtek VIII"},
-    {"id": "R001", "name": "Warung A"},
-    {"id": "R002", "name": "Warung B"},
-    {"id": "R003", "name": "Warung C"},
-    {"id": "R004", "name": "Warung D"},
-    {"id": "R005", "name": "Warung E"},
+from app.schemas import Location
+
+LOCATIONS: Final[tuple[Location, ...]] = (
+    Location(
+        id="LABTEK_V",
+        name="Labtek V",
+        latitude=-6.8905889,
+        longitude=107.6097841,
+        coordinate_source="OpenStreetMap",
+    ),
+    Location(
+        id="LABTEK_VIII",
+        name="Labtek VIII",
+        latitude=-6.8905802,
+        longitude=107.6109551,
+        coordinate_source="OpenStreetMap",
+    ),
+    Location(id="R001", name="Warung A"),
+    Location(id="R002", name="Warung B"),
+    Location(id="R003", name="Warung C"),
+    Location(id="R004", name="Warung D"),
+    Location(id="R005", name="Warung E"),
 )
 
 _WALKING_TIMES: Final[dict[tuple[str, str], int]] = {
@@ -32,5 +46,5 @@ WALKING_TIMES_MINUTES: Final[dict[tuple[str, str], int]] = {
 }
 
 LOCATION_NAMES: Final[frozenset[str]] = frozenset(
-    location["name"] for location in LOCATIONS
+    location.name for location in LOCATIONS
 )

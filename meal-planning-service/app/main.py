@@ -12,7 +12,12 @@ def health_check() -> dict[str, str]:
     return {"status": "ok", "service": "meal-planning-service"}
 
 
-@app.post("/recommendations", response_model=RecommendationsResponse)
+@app.post(
+    "/recommendations",
+    response_model=RecommendationsResponse,
+    response_model_exclude_none=True,
+    response_model_exclude_defaults=True,
+)
 def recommend(
     request: RecommendationRequest,
 ) -> RecommendationsResponse:

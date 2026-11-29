@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import RecommendationResults from './components/RecommendationResults'
+import RestaurantDiscovery from './components/RestaurantDiscovery'
 import { ApiError, getLocations, getRecommendations } from './services/api'
 import {
   buildRecommendationRequest,
@@ -12,6 +13,7 @@ import type {
   Location,
   RecommendationRequest,
   RecommendationsResponse,
+  LocationsResponse,
 } from './types/api'
 import './App.css'
 
@@ -45,8 +47,8 @@ const fieldInputIds: Record<(typeof formFieldOrder)[number], string> = {
 
 function getLocationErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.statusCode === 503) {
-      return 'Layanan lokasi sedang tidak tersedia. Coba lagi sebentar.'
+    if (error.statusCode === 502 || error.statusCode === 503) {
+      return 'Data gedung ITB dari OpenStreetMap belum tersedia. Coba lagi sebentar.'
     }
     if (typeof error.detail === 'string') {
       return error.detail
@@ -56,8 +58,8 @@ function getLocationErrorMessage(error: unknown): string {
   return 'Lokasi belum dapat dimuat. Periksa koneksi ke API Gateway, lalu coba lagi.'
 }
 
-function requestLocations(): Promise<Location[]> {
-  return getLocations().then((response) => response.locations)
+function requestLocations(): Promise<LocationsResponse> {
+  return getLocations()
 }
 
 function getValidationMessages(detail: unknown): string[] {
@@ -130,6 +132,7 @@ function getRecommendationError(error: unknown): {
 
 function App() {
   const [locations, setLocations] = useState<Location[]>([])
+  const [locationAttribution, setLocationAttribution] = useState('')
   const [locationsLoading, setLocationsLoading] = useState(true)
   const [locationsError, setLocationsError] = useState('')
   const [formValues, setFormValues] =
@@ -149,14 +152,16 @@ function App() {
     let active = true
 
     void requestLocations()
-      .then((loadedLocations) => {
+      .then((response) => {
         if (active) {
-          setLocations(loadedLocations)
+          setLocations(response.locations)
+          setLocationAttribution(response.attribution)
         }
       })
       .catch((error: unknown) => {
         if (active) {
           setLocations([])
+          setLocationAttribution('')
           setLocationsError(getLocationErrorMessage(error))
         }
       })
@@ -176,9 +181,12 @@ function App() {
     setLocationsError('')
 
     try {
-      setLocations(await requestLocations())
+      const response = await requestLocations()
+      setLocations(response.locations)
+      setLocationAttribution(response.attribution)
     } catch (error: unknown) {
       setLocations([])
+      setLocationAttribution('')
       setLocationsError(getLocationErrorMessage(error))
     } finally {
       setLocationsLoading(false)
@@ -215,7 +223,7 @@ function App() {
       return
     }
 
-    const request = buildRecommendationRequest(formValues)
+    const request = buildRecommendationRequest(formValues, locations)
     setIsSubmitting(true)
 
     try {
@@ -264,8 +272,9 @@ function App() {
             i
           </span>
           <p>
-            Data lokasi, rute, restoran, jam buka, dan waktu tunggu saat ini
-            masih berupa <strong>sample/mock</strong>.
+            Pilihan gedung dan tempat makan berasal dari OpenStreetMap.
+            Perjalanan memakai estimasi jarak garis lurus; jam buka dan
+            dukungan cara makan belum terverifikasi.
           </p>
         </aside>
 
@@ -284,7 +293,7 @@ function App() {
           {locationsLoading && (
             <p className="location-status" role="status" aria-live="polite">
               <span className="loading-dot" aria-hidden="true" />
-              Memuat pilihan lokasi dari layanan kampus…
+              Memuat gedung ITB Ganesha dari OpenStreetMap…
             </p>
           )}
 
@@ -303,7 +312,7 @@ function App() {
 
           {!locationsLoading && !locationsError && locations.length === 0 && (
             <p className="location-error" role="alert">
-              Layanan belum menyediakan pilihan lokasi.
+              Belum ada gedung ITB Ganesha bernama yang ditemukan di OpenStreetMap.
             </p>
           )}
 
@@ -354,7 +363,7 @@ function App() {
                     >
                       <option value="">Pilih lokasi</option>
                       {locations.map((location) => (
-                        <option key={location.id} value={location.name}>
+                        <option key={location.id} value={location.id}>
                           {location.name}
                         </option>
                       ))}
@@ -384,7 +393,7 @@ function App() {
                     >
                       <option value="">Pilih gedung</option>
                       {locations.map((location) => (
-                        <option key={location.id} value={location.name}>
+                        <option key={location.id} value={location.id}>
                           {location.name}
                         </option>
                       ))}
@@ -396,6 +405,18 @@ function App() {
                     )}
                   </div>
                 </div>
+                {locationAttribution && (
+                  <p className="location-attribution">
+                    Sumber gedung: {locationAttribution}.{' '}
+                    <a
+                      href="https://www.openstreetmap.org/copyright"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Lisensi dan atribusi
+                    </a>
+                  </p>
+                )}
               </div>
 
               <div className="form-section">
@@ -609,6 +630,15 @@ function App() {
           <RecommendationResults
             response={recommendationResponse}
             request={submittedRequest}
+          />
+        )}
+
+        {formValues.origin && (
+          <RestaurantDiscovery
+            key={formValues.origin}
+            location={locations.find(
+              (location) => location.id === formValues.origin,
+            )}
           />
         )}
       </main>

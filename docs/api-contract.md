@@ -1,8 +1,9 @@
 # API Contract
 
-Dokumen ini mencatat API yang benar-benar diimplementasikan untuk empat
-microservice Dine-N-Dash. Seluruh daftar restoran, jam layanan, waktu tunggu,
-lokasi, dan estimasi rute yang disediakan saat ini adalah data sample/mock.
+Dokumen ini mencatat API yang diimplementasikan untuk empat microservice
+Dine-N-Dash. Katalog restoran, jam layanan, waktu tunggu, dan rute legacy
+tetap memakai data sample/mock. Pilihan gedung ITB Ganesha serta kandidat
+restoran rekomendasi dapat diambil dari OpenStreetMap melalui Overpass.
 
 ## Health checks
 
@@ -23,13 +24,30 @@ Nilai `service` adalah `campus-mobility-service`, `food-service`,
 | Method | Path | Respons |
 |---|---|---|
 | GET | `/health` | Health check |
-| GET | `/locations` | Daftar lokasi sample |
-| GET | `/routes/estimate?origin=...&destination=...` | Waktu jalan kaki sample dalam menit |
+| GET | `/locations` | Gedung bernama ITB Ganesha dari OpenStreetMap |
+| GET | `/routes/estimate?origin=...&destination=...` | Rute sample legacy atau estimasi koordinat |
 
-`GET /locations` memberikan `data_source: "sample"` dan array lokasi berisi
-`id` serta `name`. Lokasi saat ini: Labtek V, Labtek VIII, dan Warung A–E.
+`GET /locations` mencari elemen `building` bernama di area universitas
+`Institut Teknologi Bandung` dan memberikan `data_source: "openstreetmap"`,
+atribusi, serta array berisi `id` (`node/ID`, `way/ID`, atau `relation/ID`),
+`name`, `latitude`, `longitude`, dan `coordinate_source`. Untuk node,
+koordinatnya adalah titik node; untuk way/relation, koordinat memakai `center`
+Overpass. Hasil sukses disimpan dalam cache memori selama
+`OVERPASS_CACHE_TTL_SECONDS` (default 60 detik). Kegagalan Overpass menghasilkan
+HTTP 502; service tidak mengganti daftar live dengan data sample.
 
-Contoh `GET /routes/estimate?origin=Labtek%20V&destination=Warung%20A`:
+Daftar gedung dibatasi ke area ITB Ganesha dan menyertakan atribusi
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+Tanpa parameter koordinat, `/routes/estimate` tetap memakai nama/rute sample
+legacy. Untuk estimasi OSM, kirim `origin_lat`, `origin_lon`, `destination_lat`,
+dan `destination_lon` bersama `origin` dan `destination`. Keempat koordinat
+wajib diberikan bersama. Service menghitung jarak garis lurus Haversine,
+mengubahnya menjadi waktu pada kecepatan jalan kaki 4,5 km/jam (pembulatan ke
+atas); ini bukan rute jalan. Respons koordinat menggunakan
+`data_source: "coordinate_estimate"`, `distance_km`, dan `walking_speed_kmh`.
+
+Contoh rute legacy `GET /routes/estimate?origin=Labtek%20V&destination=Warung%20A`:
 
 ```json
 {
@@ -43,9 +61,148 @@ Contoh `GET /routes/estimate?origin=Labtek%20V&destination=Warung%20A`:
 Nama lokasi harus cocok persis dan peka huruf besar/kecil. Parameter kosong
 atau whitespace ditolak dengan HTTP 422; lokasi yang tidak dikenal dan
 pasangan yang tidak memiliki data rute menghasilkan HTTP 404 dengan `detail`
-yang menjelaskan kendala. Lokasi yang sama menghasilkan 0 menit. Data rute
-antar masing-masing Labtek dan Warung tersedia; rute Warung-ke-Warung tidak
-tersedia. Rute sample dianggap dua arah dengan durasi sama.
+yang menjelaskan kendala pada jalur legacy tanpa koordinat. Lokasi yang sama
+menghasilkan 0 menit. Data rute sample antar Labtek dan Warung tersedia;
+rute Warung-ke-Warung tidak tersedia. Rute sample dianggap dua arah dengan
+durasi sama.
+
+### Endpoint data eksternal (opsional)
+
+Campus Mobility bertindak sebagai adapter untuk layanan eksternal. Format
+upstream JamHijau/ParkirIn tidak digunakan untuk menghitung kelayakan jadwal
+atau urutan rekomendasi. Frontend meminta keduanya untuk setiap rekomendasi
+OSM dan menampilkannya sebagai informasi pendukung; kegagalan salah satu API
+tidak menggagalkan rekomendasi maupun informasi dari API lainnya.
+
+| Method | Path | Parameter | Keterangan |
+|---|---|---|---|
+| GET | `/external/environment-risk` | `lat` (-90..90), `lon` (-180..180) | Mengambil risiko JamHijau; profil dari `JAMHIJAU_DEFAULT_PROFILE` |
+| GET | `/external/parking-availability` | `lat` (-90..90), `lng` (-180..180), `radius_km` (>0, default 2) | Mengambil dan memetakan ketersediaan ParkirIn |
+
+Meal Planning menggunakan estimasi koordinat untuk gedung dan restoran OSM;
+rute legacy berbasis sample tetap tersedia untuk pemanggil lama.
+
+Permintaan invalid ditolak FastAPI dengan HTTP 422. Untuk kedua endpoint,
+kegagalan upstream dikembalikan sebagai respons HTTP 200 dengan
+`status: "unavailable"` dan pesan `error`; hal ini membedakan API eksternal
+yang gagal dari respons sukses tanpa kandidat. Kegagalan upstream tidak
+mengubah endpoint rekomendasi makanan.
+
+#### JamHijau
+
+Upstream: `GET {JAMHIJAU_BASE_URL}/risk?lat=...&lon=...&profile=...`.
+Base URL default `https://fah.stei.site/api`, profil default `umum`, dan
+timeout default 10 detik. Dokumentasi OpenAPI JamHijau diverifikasi di
+`https://fah.stei.site/api/openapi.yaml`. Schema yang didokumentasikan untuk
+response risiko mencakup `location`, `profile`, `generatedAt`, `greenWindow`,
+`hours`, `basis`, dan `source`; item `hours` mencakup level serta faktor risiko
+yang didokumentasikan upstream.
+
+Contoh request:
+
+```text
+GET /api/mobility/external/environment-risk?lat=-6.8915&lon=107.6107
+```
+
+Nilai `profile` yang didokumentasikan upstream: `umum`, `asma`, `lansia`,
+`ibu_hamil`, dan `anak`.
+Adapter mempertahankan payload JSON JamHijau apa adanya di properti `data`;
+adapter tidak menghitung ulang risiko atau mengubah field jam hijau. Field
+yang ditambahkan upstream juga dapat diteruskan. Respons sukses berbentuk
+`source: "JamHijau"`, `status: "success"`, payload risiko mentah pada `data`,
+dan `error: null`. Jika upstream timeout, mengembalikan HTTP error, atau JSON
+invalid, `status` menjadi `unavailable`, `data` bernilai `null`, dan `error`
+menjelaskan kegagalan.
+
+Contoh bentuk response saat upstream gagal:
+
+```json
+{
+  "source": "JamHijau",
+  "status": "unavailable",
+  "data": null,
+  "error": "JamHijau request timed out."
+}
+```
+
+OpenAPI JamHijau menyatakan `/risk` dapat diakses tanpa autentikasi dengan
+batas 30 request/menit per IP (burst 10). Penggunaan API key partner memiliki
+batas 120 request/menit per key (burst 30). Adapter ini tidak mengirim API key
+atau token; secret tidak disimpan di source code. Tidak ada retry otomatis.
+
+#### ParkirIn
+
+Upstream: `GET {PARKIRIN_BASE_URL}/public/availability`, dengan `near` dalam
+format `lat,lng` dan `radiusKm`. Base URL default
+`https://sebatskuy.site/api`, radius default 2 km, dan timeout default 10 detik.
+Autentikasi tidak dikirim. Endpoint dokumentasi `/api/docs` pada host tersebut
+mengembalikan 404 saat diperiksa; batas request publik belum dapat diverifikasi
+dan tidak diasumsikan.
+
+Contoh:
+
+```text
+GET /api/mobility/external/parking-availability?lat=-6.8932&lng=107.6106&radius_km=2
+```
+
+Respons sukses memetakan camelCase upstream ke schema internal:
+
+```json
+{
+  "source": "ParkirIn",
+  "status": "success",
+  "count": 1,
+  "data": [
+    {
+      "zone_id": "Z-ITB",
+      "name": "Jl. Ganesha (ITB)",
+      "latitude": -6.8932,
+      "longitude": 107.6106,
+      "total_slots": 8,
+      "free_slots": 5,
+      "occupancy_rate": 0.38,
+      "tariff_per_hour": 2500,
+      "currency": "IDR",
+      "updated_at": "2026-11-28T14:43:58.231Z",
+      "distance_km": 0
+    }
+  ],
+  "error": null
+}
+```
+
+Contoh nilai di atas berasal dari contoh API ParkirIn dan bukan ketersediaan
+parkir terverifikasi. Jika API mengembalikan `data: []` dengan `count: 0`,
+endpoint mengembalikan sukses dengan daftar kosong. Jika upstream gagal,
+`status` adalah `unavailable`, sementara `count` dan `data` bernilai `null`.
+Payload yang tidak sesuai kontrak upstream juga diperlakukan sebagai
+unavailable, bukan dikonversi ke data sukses.
+
+Hasil sukses di-cache dalam memori selama `PARKIRIN_CACHE_TTL` detik (default
+45; nilai konfigurasi awal berada dalam rentang 30–60 detik). Cache dipisahkan
+per instance service dan memakai base URL, koordinat, serta radius sebagai key.
+Respons error tidak di-cache dan data kedaluwarsa tidak disajikan sebagai
+ketersediaan terkini. ParkirIn adalah data demonstrasi dan nilai slot/tarif
+dapat berubah. Dine-N-Dash hanya membaca availability; reservasi dan
+pembayaran tidak digunakan.
+
+### Konfigurasi integrasi
+
+| Variable | Default | Fungsi |
+|---|---|---|
+| `JAMHIJAU_BASE_URL` | `https://fah.stei.site/api` | Base URL adapter risiko |
+| `JAMHIJAU_DEFAULT_PROFILE` | `umum` | Profil risiko untuk request internal |
+| `JAMHIJAU_TIMEOUT` | `10` | Timeout HTTP JamHijau dalam detik |
+| `PARKIRIN_BASE_URL` | `https://sebatskuy.site/api` | Base URL adapter parkir |
+| `PARKIRIN_TIMEOUT` | `10` | Timeout HTTP ParkirIn dalam detik |
+| `PARKIRIN_CACHE_TTL` | `45` | Lama cache sukses ParkirIn dalam detik |
+
+Docker Compose meneruskan variabel tersebut ke Campus Mobility. Untuk
+pengembangan lokal tanpa Docker, variabel opsional dapat diset di environment
+sebelum menjalankan `uvicorn app.main:app --reload --port 8001`; default URL
+publik digunakan jika variabel tidak diset. Tes unit kedua adapter memakai
+HTTP mock dan tidak memerlukan koneksi ke API eksternal. Cara menjalankan
+seluruh service dan tes tersedia di README root.
 
 ## Food Service
 
@@ -53,6 +210,7 @@ tersedia. Rute sample dianggap dua arah dengan durasi sama.
 |---|---|---|
 | GET | `/health` | Health check |
 | GET | `/restaurants` | Daftar restoran sample |
+| GET | `/restaurants/discover?lat=...&lon=...&radius_m=2000` | Restoran sekitar dari OpenStreetMap |
 | GET | `/restaurants/{restaurant_id}` | Detail restoran sample |
 | GET | `/restaurants/{restaurant_id}/availability?arrival_time=HH:MM&meal_mode=dine_in\|takeaway` | Jam buka, mode, waktu tunggu |
 
@@ -88,6 +246,36 @@ Rentang waktu tunggu memiliki batas awal inklusif dan akhir eksklusif.
 Data jam, mode, dan perkiraan tunggu adalah mock yang diasumsikan berlaku setiap
 hari. Endpoint memeriksa waktu kedatangan, bukan durasi layanan sampai tutup.
 
+### Restaurant discovery
+
+`GET /restaurants/discover` mencari restoran, kafe, fast food, dan food court
+di sekitar koordinat yang diberikan. Meal Planning memanggil endpoint ini
+untuk membentuk kandidat ketika request rekomendasi menyertakan koordinat
+gedung. `lat` harus berada pada rentang -90..90,
+`lon` pada rentang -180..180, dan `radius_m` pada rentang 1..10.000 meter
+(default 2.000). Parameter invalid menghasilkan HTTP 422; kegagalan Overpass
+menghasilkan HTTP 502. Hasil berasal dari Overpass/OpenStreetMap dan terpisah
+dari lima restoran sample pada endpoint `/restaurants`.
+
+Respons menyertakan `center`, `radius_m`, `restaurants`, serta atribusi OSM.
+Setiap restoran mempunyai `osm_id`, `osm_type`, `name`, koordinat, dan `amenity`;
+tag `cuisine`, `opening_hours`, `website`, `phone`, dan `street` dapat bernilai
+`null`. Nilai `opening_hours` adalah teks mentah dari OSM, bukan jadwal yang
+divalidasi. Node memakai koordinat node; way/relation memakai `center` dari
+Overpass. Hasil sukses disimpan dalam cache memori Food Service selama
+`OVERPASS_CACHE_TTL_SECONDS` (default 60 detik). Data jam buka dan dukungan
+mode makan dari OSM tidak dianggap terverifikasi.
+
+| Variable | Default | Fungsi |
+|---|---|---|
+| `OVERPASS_BASE_URL` | `https://overpass-api.de/api/interpreter` | Endpoint query lokasi dan restoran Overpass |
+| `OVERPASS_TIMEOUT_SECONDS` | `30` | Timeout request Overpass |
+| `OVERPASS_CACHE_TTL_SECONDS` | `60` | Lama cache discovery dalam detik |
+
+Docker Compose meneruskan variabel Overpass ke Campus Mobility dan Food
+Service. Request test menggunakan mock dan tidak memerlukan akses live ke
+Overpass.
+
 ## Meal Planning Service
 
 | Method | Path | Respons |
@@ -95,7 +283,7 @@ hari. Endpoint memeriksa waktu kedatangan, bukan durasi layanan sampai tutup.
 | GET | `/health` | Health check |
 | POST | `/recommendations` | Rekomendasi berdasarkan jadwal dan estimasi perjalanan |
 
-Request:
+Request lama tanpa koordinat tetap memakai katalog dan rute sample:
 
 ```json
 {
@@ -109,8 +297,24 @@ Request:
 }
 ```
 
+Untuk jalur OSM, tambahkan ke request tersebut empat koordinat gedung yang
+dipilih, misalnya:
+
+```json
+{
+  "origin_lat": -6.8906,
+  "origin_lon": 107.6098,
+  "destination_lat": -6.8906,
+  "destination_lon": 107.6110
+}
+```
+
 `origin`/`destination` harus berupa nama non-whitespace (maksimum 100
-karakter). Waktu berupa waktu lokal tanpa zona waktu dan presisi menit
+karakter). Untuk rekomendasi OSM, tambahkan `origin_lat`, `origin_lon`,
+`destination_lat`, dan `destination_lon` dari gedung pilihan. Keempat
+koordinat harus diberikan bersama dan divalidasi dalam rentang lintang/bujur.
+Tanpa koordinat, request tetap memakai katalog restoran serta rute sample.
+Waktu berupa waktu lokal tanpa zona waktu dan presisi menit
 (`HH:MM`); `class_start` harus setelah `ready_time` dalam hari yang sama.
 `buffer_minutes` dan `meal_duration_minutes` (jika disediakan) berupa integer
 non-negatif. `meal_mode` hanya `dine_in` atau `takeaway`; durasi makan wajib
@@ -143,8 +347,25 @@ operasional. `success` bernilai true jika ada rekomendasi; jika tidak ada,
 respons HTTP 200 berisi `success: false` dan array rekomendasi kosong.
 Kandidat diurutkan dengan sisa waktu terbesar terlebih dahulu.
 
-Meal Planning memanggil Food (`/restaurants`, `/availability`) dan Mobility
-(`/routes/estimate`) melalui HTTP. `FOOD_SERVICE_URL` dan
+Jika request menyertakan koordinat lokasi, Meal Planning mengambil kandidat
+restoran dari Food Service `/restaurants/discover` dalam radius 2 km dari
+keberangkatan, kemudian meminta estimasi koordinat ke Mobility untuk kedua
+segmen perjalanan. Hasil memuat `data_source: "openstreetmap"`, `attribution`,
+`estimation_notes`, serta koordinat dan `opening_hours` mentah pada tiap
+rekomendasi. Waktu tunggu memakai asumsi 10 menit; durasi makan memakai input
+pengguna. Jam buka dan dukungan mode makan berstatus `unverified` dan tidak
+digunakan untuk mengecualikan kandidat, sehingga rekomendasi bukan jaminan
+tempat sedang buka atau mendukung mode pilihan.
+
+Estimasi waktu perjalanan memakai jarak garis lurus Haversine dan kecepatan
+jalan kaki 4,5 km/jam; bukan navigasi atau rute pedestrian aktual. Catatan
+asumsi ini dikirim bersama respons OSM dan ditampilkan pada UI.
+
+Meal Planning memanggil Food (`/restaurants`, `/availability`,
+`/restaurants/discover`) dan Mobility (`/routes/estimate`) melalui HTTP.
+`FOOD_DISCOVERY_TIMEOUT_SECONDS` mengatur timeout untuk endpoint discovery
+(default 35 detik), terpisah dari `SERVICE_TIMEOUT_SECONDS` untuk dependency
+lain (default 3 detik). `FOOD_SERVICE_URL` dan
 `MOBILITY_SERVICE_URL` menentukan base URL. Default lokal masing-masing
 `http://127.0.0.1:8002` dan `http://127.0.0.1:8001`; Docker Compose
 menggantinya dengan hostname service Docker. `SERVICE_TIMEOUT_SECONDS`
@@ -156,11 +377,12 @@ kendala kandidat dan dijelaskan dalam `unavailable_reasons`.
 Batas kedatangan adalah `class_start - buffer_minutes`.
 `remaining_minutes` adalah batas kedatangan dikurangi estimasi waktu tiba di
 kelas. `departure_deadline` adalah batas kedatangan dikurangi perjalanan dari
-restoran ke gedung kelas. Kandidat yang tiba saat restoran tutup, tidak
-mendukung mode, selesai dilayani setelah tutup, terlambat, atau melewati tengah
-malam tidak direkomendasikan. Rekomendasi tidak menyertakan properti
-`data_source`; asal sample dijelaskan melalui kontrak/data dependency dan
-dokumentasi.
+restoran ke gedung kelas. Jalur sample tetap mengecualikan kandidat yang tutup,
+tidak mendukung mode, selesai dilayani setelah tutup, terlambat, atau melewati
+tengah malam. Jalur OSM memakai asumsi yang dijelaskan dalam
+`estimation_notes`; status buka dan dukungan mode tidak diverifikasi.
+JamHijau/ParkirIn hanya ditampilkan sebagai informasi pendukung per
+rekomendasi dan tidak mengubah hasil perhitungan.
 
 ## User Service
 

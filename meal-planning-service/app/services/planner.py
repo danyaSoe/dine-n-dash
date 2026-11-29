@@ -1,7 +1,11 @@
 from datetime import time
 
 from app.clients.errors import RouteUnavailableError
-from app.clients.food import get_availability, get_restaurants
+from app.clients.food import (
+    get_availability,
+    get_restaurant_discoveries,
+    get_restaurants,
+)
 from app.clients.mobility import get_route_estimate
 from app.schemas import (
     Recommendation,
@@ -9,6 +13,13 @@ from app.schemas import (
     RecommendationsResponse,
     Restaurant,
 )
+
+OSM_WAITING_MINUTES = 10
+OSM_ESTIMATION_NOTES = [
+    "Waktu perjalanan adalah estimasi jarak garis lurus dengan kecepatan jalan kaki 4,5 km/jam, bukan rute jalan.",
+    "Waktu tunggu memakai asumsi 10 menit karena data antrean tidak tersedia di OpenStreetMap.",
+    "Jam buka dan dukungan mode makan belum diverifikasi; konfirmasikan langsung ke tempat makan.",
+]
 
 
 def _minutes_after_midnight(value: time) -> int:
@@ -33,9 +44,126 @@ def _unavailable(restaurant: Restaurant, reason: str) -> str:
     return f"{restaurant.name}: {reason}"
 
 
+def _create_osm_recommendations(
+    request: RecommendationRequest,
+) -> RecommendationsResponse:
+    assert request.origin_lat is not None
+    assert request.origin_lon is not None
+    assert request.destination_lat is not None
+    assert request.destination_lon is not None
+
+    discovered = get_restaurant_discoveries(request.origin_lat, request.origin_lon)
+    arrival_deadline = (
+        _minutes_after_midnight(request.class_start) - request.buffer_minutes
+    )
+    recommendations: list[Recommendation] = []
+    unavailable_reasons: list[str] = []
+    origin_coordinates = (request.origin_lat, request.origin_lon)
+    destination_coordinates = (request.destination_lat, request.destination_lon)
+
+    for restaurant in discovered.restaurants:
+        try:
+            travel_to = get_route_estimate(
+                request.origin,
+                restaurant.name,
+                origin_coordinates=origin_coordinates,
+                destination_coordinates=(restaurant.lat, restaurant.lon),
+            )
+            travel_to_class = get_route_estimate(
+                restaurant.name,
+                request.destination,
+                origin_coordinates=(restaurant.lat, restaurant.lon),
+                destination_coordinates=destination_coordinates,
+            )
+        except RouteUnavailableError as exc:
+            unavailable_reasons.append(f"{restaurant.name}: {exc}")
+            continue
+
+        restaurant_arrival = _time_after_minutes(
+            request.ready_time,
+            travel_to.walking_minutes,
+        )
+        if restaurant_arrival is None:
+            unavailable_reasons.append(
+                f"{restaurant.name}: arrival would be after midnight."
+            )
+            continue
+
+        meal_duration = (
+            (request.meal_duration_minutes or 0)
+            if request.meal_mode == "dine_in"
+            else 0
+        )
+        service_complete = _time_after_minutes(
+            restaurant_arrival,
+            OSM_WAITING_MINUTES + meal_duration,
+        )
+        if service_complete is None:
+            unavailable_reasons.append(
+                f"{restaurant.name}: service would continue after midnight."
+            )
+            continue
+
+        estimated_arrival = _same_day_minute_after(
+            service_complete,
+            travel_to_class.walking_minutes,
+        )
+        if estimated_arrival is None:
+            unavailable_reasons.append(
+                f"{restaurant.name}: arrival at class would be after midnight."
+            )
+            continue
+
+        remaining_minutes = arrival_deadline - estimated_arrival
+        if remaining_minutes < 0:
+            unavailable_reasons.append(
+                f"{restaurant.name}: would arrive "
+                f"{abs(remaining_minutes)} minute(s) after the arrival deadline."
+            )
+            continue
+
+        departure_deadline = arrival_deadline - travel_to_class.walking_minutes
+        departure_hour, departure_minute = divmod(departure_deadline, 60)
+        recommendations.append(
+            Recommendation(
+                restaurant_id=f"{restaurant.osm_type}/{restaurant.osm_id}",
+                restaurant_name=restaurant.name,
+                data_source="openstreetmap",
+                latitude=restaurant.lat,
+                longitude=restaurant.lon,
+                opening_hours=restaurant.opening_hours,
+                operational_data_status="unverified",
+                travel_to_restaurant_minutes=travel_to.walking_minutes,
+                waiting_minutes=OSM_WAITING_MINUTES,
+                meal_duration_minutes=meal_duration,
+                travel_to_class_minutes=travel_to_class.walking_minutes,
+                departure_deadline=f"{departure_hour:02d}:{departure_minute:02d}",
+                remaining_minutes=remaining_minutes,
+            )
+        )
+
+    recommendations.sort(key=lambda item: item.remaining_minutes, reverse=True)
+    if not discovered.restaurants:
+        unavailable_reasons.append(
+            "Tidak ada tempat makan OpenStreetMap yang ditemukan dalam radius 2 km."
+        )
+
+    return RecommendationsResponse(
+        data_source="openstreetmap",
+        attribution=discovered.attribution,
+        estimation_notes=OSM_ESTIMATION_NOTES,
+        success=bool(recommendations),
+        recommendations=recommendations,
+        unavailable_reasons=unavailable_reasons,
+    )
+
+
 def create_recommendations(
     request: RecommendationRequest,
 ) -> RecommendationsResponse:
+    if request.origin_lat is not None:
+        return _create_osm_recommendations(request)
+
     restaurants_response = get_restaurants()
     arrival_deadline = (
         _minutes_after_midnight(request.class_start) - request.buffer_minutes

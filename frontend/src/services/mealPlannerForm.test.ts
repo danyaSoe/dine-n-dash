@@ -8,13 +8,23 @@ import {
 import type { Location } from '../types/api'
 
 const locations: Location[] = [
-  { id: 'LABTEK_V', name: 'Labtek V' },
-  { id: 'LABTEK_VIII', name: 'Labtek VIII' },
+  {
+    id: 'way/119419735',
+    name: 'Labtek V',
+    latitude: -6.8905889,
+    longitude: 107.6097841,
+  },
+  {
+    id: 'way/119422837',
+    name: 'Labtek VIII',
+    latitude: -6.8905802,
+    longitude: 107.6109551,
+  },
 ]
 
 const validValues: MealPlannerFormValues = {
-  origin: 'Labtek V',
-  destination: 'Labtek VIII',
+  origin: 'way/119419735',
+  destination: 'way/119422837',
   ready_time: '11:40',
   class_start: '12:30',
   buffer_minutes: '5',
@@ -24,9 +34,13 @@ const validValues: MealPlannerFormValues = {
 
 describe('meal planner form', () => {
   it('builds the dine-in request with a numeric meal duration', () => {
-    expect(buildRecommendationRequest(validValues)).toEqual({
+    expect(buildRecommendationRequest(validValues, locations)).toEqual({
       origin: 'Labtek V',
       destination: 'Labtek VIII',
+      origin_lat: -6.8905889,
+      origin_lon: 107.6097841,
+      destination_lat: -6.8905802,
+      destination_lon: 107.6109551,
       ready_time: '11:40',
       class_start: '12:30',
       buffer_minutes: 5,
@@ -37,10 +51,17 @@ describe('meal planner form', () => {
 
   it('omits meal duration from takeaway requests', () => {
     expect(
-      buildRecommendationRequest({ ...validValues, meal_mode: 'takeaway' }),
+      buildRecommendationRequest(
+        { ...validValues, meal_mode: 'takeaway' },
+        locations,
+      ),
     ).toEqual({
       origin: 'Labtek V',
       destination: 'Labtek VIII',
+      origin_lat: -6.8905889,
+      origin_lon: 107.6097841,
+      destination_lat: -6.8905802,
+      destination_lon: 107.6109551,
       ready_time: '11:40',
       class_start: '12:30',
       buffer_minutes: 5,
@@ -84,5 +105,16 @@ describe('meal planner form', () => {
       'Masukkan durasi makan minimal 0 menit.',
     )
     expect(takeawayErrors.meal_duration_minutes).toBeUndefined()
+  })
+
+  it('rejects selected locations without coordinates', () => {
+    const errors = validateMealPlannerForm(
+      { ...validValues, origin: 'missing-coordinates' },
+      [{ id: 'missing-coordinates', name: 'Gedung tanpa koordinat' }, locations[1]],
+    )
+
+    expect(errors.origin).toBe(
+      'Koordinat lokasi keberangkatan belum tersedia.',
+    )
   })
 })

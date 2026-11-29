@@ -16,18 +16,25 @@ def request_model(
     url: str,
     params: dict[str, str] | None,
     response_model: type[ModelT],
+    timeout_seconds: float | None = None,
 ) -> ModelT:
-    try:
-        timeout = float(os.getenv("SERVICE_TIMEOUT_SECONDS", "3"))
-    except ValueError as exc:
-        raise DependencyRequestError(
-            service_name,
-            "SERVICE_TIMEOUT_SECONDS must be a positive number.",
-        ) from exc
+    if timeout_seconds is None:
+        timeout_error = "SERVICE_TIMEOUT_SECONDS must be a positive number."
+        try:
+            timeout = float(os.getenv("SERVICE_TIMEOUT_SECONDS", "3"))
+        except ValueError as exc:
+            raise DependencyRequestError(
+                service_name,
+                timeout_error,
+            ) from exc
+    else:
+        timeout = timeout_seconds
+        timeout_error = "The configured request timeout must be a positive number."
+
     if not math.isfinite(timeout) or timeout <= 0:
         raise DependencyRequestError(
             service_name,
-            "SERVICE_TIMEOUT_SECONDS must be a positive number.",
+            timeout_error,
         )
 
     try:

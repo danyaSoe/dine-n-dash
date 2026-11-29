@@ -1,11 +1,33 @@
 import type {
+  Location,
+  Recommendation,
   RecommendationRequest,
   RecommendationsResponse,
 } from '../types/api'
+import ExternalInformation from './ExternalInformation'
 
 interface RecommendationResultsProps {
   response: RecommendationsResponse
   request: RecommendationRequest
+}
+
+function getRestaurantLocation(
+  recommendation: Recommendation,
+): Location | undefined {
+  if (
+    typeof recommendation.latitude !== 'number' ||
+    typeof recommendation.longitude !== 'number'
+  ) {
+    return undefined
+  }
+
+  return {
+    id: recommendation.restaurant_id,
+    name: recommendation.restaurant_name,
+    latitude: recommendation.latitude,
+    longitude: recommendation.longitude,
+    coordinate_source: 'OpenStreetMap',
+  }
 }
 
 function RecommendationResults({
@@ -58,6 +80,30 @@ function RecommendationResults({
           </strong>
         </div>
       </section>
+
+      {response.estimation_notes && response.estimation_notes.length > 0 && (
+        <aside className="recommendation-estimate-notes" role="note">
+          <h3>Catatan estimasi OpenStreetMap</h3>
+          <ul>
+            {response.estimation_notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </aside>
+      )}
+
+      {response.data_source === 'openstreetmap' && response.attribution && (
+        <p className="recommendation-attribution">
+          Sumber restoran: {response.attribution}.{' '}
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Lisensi dan atribusi
+          </a>
+        </p>
+      )}
 
       {!hasRecommendations && (
         <div className="no-results" role="status">
@@ -122,6 +168,22 @@ function RecommendationResults({
                   <dd>{recommendation.travel_to_class_minutes} menit</dd>
                 </div>
               </dl>
+
+              {recommendation.data_source === 'openstreetmap' && (
+                <p className="recommendation-data-quality">
+                  Jam buka:{' '}
+                  {recommendation.opening_hours || 'tidak tersedia dari OSM'}.
+                  Jam buka dan dukungan cara makan belum diverifikasi.
+                </p>
+              )}
+
+              {recommendation.data_source === 'openstreetmap' && (
+                <ExternalInformation
+                  location={getRestaurantLocation(recommendation)}
+                  heading={`Keselamatan dan parkir · ${recommendation.restaurant_name}`}
+                  description="Informasi pendukung berdasarkan koordinat tempat makan ini."
+                />
+              )}
             </article>
           ))}
         </div>

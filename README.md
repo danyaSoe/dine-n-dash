@@ -8,42 +8,61 @@ pengembangan lokal.
 ## Status proyek
 
 Tahap backend 1–8 selesai dan diuji di lingkungan lokal. Frontend web Meal
-Planner React + TypeScript kini tersedia. Mobility, Food, dan data
-perjalanan/waktu tunggunya masih sample/mock, bukan data operasional
-terverifikasi. User Service hanya memvalidasi format request; penyimpanan akun,
-registrasi aktif, dan autentikasi belum tersedia. Docker Compose dan gateway
-berfungsi secara lokal. Deployment STB, Cloudflare Tunnel, dan URL publik
-belum dilakukan.
+Planner React + TypeScript kini tersedia. Jalur rekomendasi lama, restoran
+sample, rute legacy, dan waktu tunggu sample tetap tersedia. Alur utama kini
+mengambil gedung ITB Ganesha dan kandidat restoran dari OpenStreetMap melalui
+Overpass; kelengkapan data dan koneksi live belum dapat diverifikasi pada
+validasi ini karena endpoint Overpass sedang sibuk. User Service hanya
+memvalidasi format request;
+penyimpanan akun, registrasi aktif, dan autentikasi belum tersedia. Docker
+Compose dan gateway sudah divalidasi secara lokal. Deployment STB, Cloudflare
+Tunnel, dan URL publik belum dilakukan. Endpoint JamHijau dan ParkirIn tersedia
+melalui Campus Mobility, tetapi koneksi upstream belum diverifikasi langsung.
 
 ## Arsitektur
 
 ```mermaid
 flowchart LR
-    Client[Client lokal] --> Gateway[Nginx API Gateway :8080]
+    Client[Frontend / API client] --> Gateway[Nginx API Gateway :8080]
     Gateway --> Mobility[Campus Mobility :8000]
     Gateway --> Food[Food Service :8000]
     Gateway --> Planning[Meal Planning :8000]
     Gateway --> User[User Service :8000]
     Planning -->|HTTP via service hostname| Mobility
     Planning -->|HTTP via service hostname| Food
+    Mobility -->|campus building choices| Overpass[Overpass API / OpenStreetMap]
+    Food -->|nearby restaurant candidates| Overpass
+    Mobility -->|optional risk request| JamHijau[JamHijau API]
+    Mobility -->|optional parking request| ParkirIn[ParkirIn API]
 ```
 
 Gateway adalah satu-satunya container yang mempublikasikan port ke host.
 Komunikasi antarkontainer memakai nama service di jaringan Docker. Di luar
-Docker, service dapat dijalankan pada port lokal 8001–8004.
+Docker, service dapat dijalankan pada port lokal 8001–8004. JamHijau dan
+ParkirIn hanya dipanggil melalui endpoint eksternal Campus Mobility; keduanya
+tidak memengaruhi perhitungan atau urutan rekomendasi Meal Planning.
 
 ## Struktur
 
 ```text
 campus-mobility-service/
-  app/                 # main.py, data.py, schemas.py
-  tests/               # health dan Mobility API
+  app/
+    clients/           # adapter HTTP JamHijau, ParkirIn, dan Overpass
+    main.py            # API Mobility dan endpoint data eksternal
+    data.py            # lokasi/rute sample
+    schemas.py
+  tests/               # mobility, Overpass, JamHijau, dan ParkirIn
   requirements.txt
   pytest.ini
   Dockerfile
 food-service/
-  app/                 # main.py, data.py, schemas.py, services.py
-  tests/               # health dan Food API
+  app/
+    clients/           # pencarian restoran Overpass
+    main.py
+    data.py            # katalog sample legacy
+    schemas.py
+    services.py
+  tests/               # health, Food API, dan discovery
   requirements.txt
   Dockerfile
 meal-planning-service/
@@ -78,12 +97,15 @@ Semua service menyediakan `GET /health`. Endpoint utama:
 
 | Service | Method dan path | Fungsi |
 |---|---|---|
-| Mobility | `GET /locations` | Daftar lokasi kampus sample |
-| Mobility | `GET /routes/estimate?origin=Labtek%20V&destination=Warung%20A` | Estimasi jalan kaki dalam menit |
+| Mobility | `GET /locations` | Gedung bernama ITB Ganesha dari OpenStreetMap |
+| Mobility | `GET /routes/estimate?...&origin_lat=...&origin_lon=...&destination_lat=...&destination_lon=...` | Estimasi jarak garis lurus pada 4,5 km/jam |
+| Mobility | `GET /external/environment-risk?lat=...&lon=...` | Data risiko JamHijau opsional |
+| Mobility | `GET /external/parking-availability?lat=...&lng=...&radius_km=2` | Ketersediaan parkir ParkirIn opsional |
 | Food | `GET /restaurants` | Daftar restoran sample |
+| Food | `GET /restaurants/discover?lat=...&lon=...&radius_m=2000` | Kandidat tempat makan OpenStreetMap |
 | Food | `GET /restaurants/{restaurant_id}` | Detail restoran |
 | Food | `GET /restaurants/{restaurant_id}/availability?arrival_time=11:40&meal_mode=dine_in` | Status buka, mode layanan, waktu tunggu |
-| Meal Planning | `POST /recommendations` | Rekomendasi berdasarkan jadwal dan rute |
+| Meal Planning | `POST /recommendations` | Rekomendasi OSM berdasarkan jadwal dan koordinat gedung |
 | User | `POST /auth/register` | Validasi request; saat ini HTTP 501 |
 | User | `POST /auth/login` | Validasi request; saat ini HTTP 501 |
 
@@ -179,7 +201,10 @@ Pop-Location
 ```
 
 Tes mencakup validasi/error API, kalkulasi rekomendasi, request dependency
-HTTP, keamanan kerangka autentikasi, dan health check.
+HTTP, parser dan API discovery OSM, estimasi koordinat, keamanan kerangka autentikasi, serta health
+check. Tes frontend tersedia melalui `npm run lint`, `npm test`, dan
+`npm run build` di direktori `frontend`; semua request API pada tes UI memakai
+mock.
 
 ## Docker Compose dan Nginx
 
@@ -207,6 +232,51 @@ dipublikasikan. Setiap container memiliki health check, restart policy, dan
 batas awal CPU/memori yang dapat disesuaikan di [docker-compose.yml](docker-compose.yml).
 Gunakan `docker compose down` untuk menghentikan stack lokal.
 
+## Integrasi data eksternal (opsional)
+
+Campus Mobility menyediakan endpoint internal adapter JamHijau dan ParkirIn.
+Frontend meminta kedua endpoint untuk setiap kartu rekomendasi OSM melalui
+Gateway, bukan langsung ke API eksternal. Kegagalan data ditangani terpisah.
+Contoh request internal melalui gateway:
+
+```powershell
+curl.exe "http://127.0.0.1:8080/api/mobility/external/environment-risk?lat=-6.8915&lon=107.6107"
+curl.exe "http://127.0.0.1:8080/api/mobility/external/parking-availability?lat=-6.8932&lng=107.6106&radius_km=2"
+```
+
+Pilihan lokasi keberangkatan dan gedung kelas dimuat dari Overpass untuk ITB
+Ganesha. Meal Planning memakai koordinat kedua gedung untuk meminta kandidat
+restoran OSM dalam radius 2 km dari lokasi keberangkatan. JamHijau dan ParkirIn
+ditampilkan pada setiap kartu rekomendasi berdasarkan koordinat restoran;
+kegagalan salah satu API eksternal tidak menghalangi hasil rekomendasi atau
+data dari API lainnya. UI juga mempertahankan bagian eksplorasi restoran
+terdekat yang dapat diminta secara terpisah.
+
+JamHijau menyediakan prakiraan risiko lingkungan 24 jam dan rentang waktu
+hijau. Implementasi memakai profil `umum` secara default, meneruskan response
+risiko upstream tanpa mengubah schema, dan menggunakan timeout 10 detik. OpenAPI
+JamHijau mengizinkan request `/risk` tanpa autentikasi dengan batas 30
+request/menit/IP (burst 10); API key partner memiliki batas 120 request/menit
+per key (burst 30). Client ini tidak mengirim API key dan tidak menyimpan
+credential.
+
+ParkirIn menyediakan informasi lokasi, slot, tarif, dan jarak dari endpoint
+public availability. Data ParkirIn adalah demonstrasi, bukan jaminan
+ketersediaan real-time. Client memakai timeout 10 detik dan cache in-memory
+selama 45 detik (dapat diatur); cache tidak dibagi antar-container. Dokumentasi
+publik serta batas request ParkirIn belum dapat diverifikasi, sehingga tidak
+diasumsikan memiliki kuota tertentu. Dine-N-Dash tidak menggunakan fitur
+reservasi atau pembayaran ParkirIn.
+
+Campus Mobility mencari gedung bernama pada area universitas ITB Ganesha;
+Food Service mencari restoran, kafe, fast food, dan food court dalam radius
+yang diminta. Kedua client menggunakan Overpass POST dan cache in-memory
+default 60 detik, serta menyertakan atribusi OpenStreetMap. Untuk kandidat OSM,
+estimasi waktu jalan menggunakan jarak garis lurus pada 4,5 km/jam; waktu
+tunggu diasumsikan 10 menit. Jam buka dan dukungan mode makan berstatus belum
+terverifikasi dan tidak digunakan untuk menyingkirkan kandidat. Hasil bukan
+jaminan jam operasional, ketersediaan tempat, atau kondisi real-time.
+
 ## Frontend web
 
 Frontend React + TypeScript memakai Vite dan API Gateway lokal. Jalankan
@@ -219,9 +289,11 @@ npm run dev
 ```
 
 Vite mem-proxy request `/api` ke `http://localhost:8080`; pengaturan lain dan
-perintah lint/test/build tersedia di [frontend/README.md](frontend/README.md).
-Rekomendasi hanya dihitung backend dari data sample/mock. Login, pemesanan, dan
-data restoran real-time belum tersedia.
+perintah lint/test/build serta detail card JamHijau dan ParkirIn tersedia di
+[frontend/README.md](frontend/README.md).
+Rekomendasi utama memakai kandidat OSM dengan catatan estimasi; jalur legacy,
+katalog Warung, dan rute sample tetap tersedia. Login, pemesanan, dan data
+restoran operasional terverifikasi belum tersedia.
 
 ## Environment dan keamanan
 
@@ -231,23 +303,42 @@ data restoran real-time belum tersedia.
 | `MOBILITY_SERVICE_URL` | URL Mobility untuk Meal Planning lokal | `http://127.0.0.1:8001` |
 | `FOOD_SERVICE_URL` | URL Food untuk Meal Planning lokal | `http://127.0.0.1:8002` |
 | `SERVICE_TIMEOUT_SECONDS` | Timeout request dependency Meal Planning | `3` |
+| `JAMHIJAU_BASE_URL` | Base URL JamHijau untuk Mobility | `https://fah.stei.site/api` |
+| `JAMHIJAU_DEFAULT_PROFILE` | Profil risiko default | `umum` |
+| `JAMHIJAU_TIMEOUT` | Timeout request JamHijau, dalam detik | `10` |
+| `PARKIRIN_BASE_URL` | Base URL ParkirIn untuk Mobility | `https://sebatskuy.site/api` |
+| `PARKIRIN_TIMEOUT` | Timeout request ParkirIn, dalam detik | `10` |
+| `PARKIRIN_CACHE_TTL` | TTL cache ketersediaan ParkirIn, dalam detik | `45` |
+| `OVERPASS_BASE_URL` | Endpoint Overpass untuk lokasi dan restoran | `https://overpass-api.de/api/interpreter` |
+| `OVERPASS_TIMEOUT_SECONDS` | Timeout request Overpass, dalam detik | `30` |
+| `OVERPASS_CACHE_TTL_SECONDS` | TTL cache data OSM, dalam detik | `60` |
+| `FOOD_DISCOVERY_TIMEOUT_SECONDS` | Timeout pencarian restoran dari Meal Planning | `35` |
 
 `MOBILITY_PORT`, `FOOD_PORT`, `MEAL_PLANNING_PORT`, dan `USER_PORT` di
 `.env.example` adalah referensi port untuk perintah Uvicorn lokal; saat ini
 port lokal diberikan secara eksplisit pada perintah Uvicorn dan Compose tidak
 membaca variabel tersebut.
 
-`.env.example` hanya berisi nilai lokal non-secret. Salin ke `.env` bila perlu
-mengatur Compose; `.env` diabaikan Git. Container Compose menetapkan URL
-dependency memakai hostname `campus-mobility-service` dan `food-service`.
-Jangan menyimpan password, token, API key, atau credential di source code/Git.
+`.env.example` hanya berisi nilai non-secret. Salin ke `.env` bila perlu
+mengatur Compose; `.env` diabaikan Git. Compose meneruskan konfigurasi
+JamHijau/ParkirIn ke Campus Mobility, Overpass ke Campus Mobility dan Food
+Service, serta timeout discovery ke Meal Planning.
+Untuk menjalankan Uvicorn tanpa Docker, variabel opsional ini dapat diset di
+environment; default URL publik digunakan bila tidak diset. URL dependency
+internal Meal Planning tetap memakai hostname `campus-mobility-service` dan
+`food-service`. Jangan menyimpan password, token, API key, atau credential di
+source code/Git.
 Brief AI `Dine_N_Dash_Copilot_Project_Brief.md` juga dikecualikan Git sesuai
 permintaan.
 
 ## Data mock dan asumsi
 
-- Mobility mencakup Labtek V, Labtek VIII, serta Warung A–E; waktu rute
-  sample bersifat dua arah dengan durasi sama.
+- Pilihan gedung ITB Ganesha dan restoran rekomendasi berasal dari Overpass;
+  hasil dapat berubah sesuai kelengkapan data OSM dan layanan Overpass.
+- Estimasi perjalanan untuk alur OSM memakai jarak garis lurus Haversine pada
+  4,5 km/jam; waktu tunggu diasumsikan 10 menit. Jam buka dan dukungan mode
+  makan belum diverifikasi.
+- Estimasi rute legacy dan katalog Warung A–E tetap berupa data sample.
 - Food menyediakan lima restoran sample dengan jam, mode layanan, dan waktu
   tunggu berbasis rentang jam.
 - Jam operasional mock dianggap sama setiap hari. Jam buka inklusif, jam

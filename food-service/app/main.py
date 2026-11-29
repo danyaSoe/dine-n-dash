@@ -3,12 +3,17 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
 
+from app.clients.overpass import (
+    OverpassUnavailableError,
+    get_nearby_restaurants,
+)
 from app.data import (
     RESTAURANTS,
     RESTAURANTS_BY_ID,
 )
 from app.schemas import (
     MealMode,
+    OSMRestaurantsResponse,
     RestaurantAvailabilityResponse,
     RestaurantResponse,
     RestaurantsResponse,
@@ -30,6 +35,31 @@ def health_check() -> dict[str, str]:
 @app.get("/restaurants", response_model=RestaurantsResponse)
 def list_restaurants() -> RestaurantsResponse:
     return RestaurantsResponse(restaurants=RESTAURANTS)
+
+
+@app.get("/restaurants/discover", response_model=OSMRestaurantsResponse)
+async def discover_restaurants(
+    lat: Annotated[float, Query(ge=-90, le=90)],
+    lon: Annotated[float, Query(ge=-180, le=180)],
+    radius_m: Annotated[
+        int,
+        Query(
+            gt=0,
+            le=10000,
+            description="Search radius in meters; maximum 10,000 m.",
+        ),
+    ] = 2000,
+) -> OSMRestaurantsResponse:
+    try:
+        restaurants = await get_nearby_restaurants(lat, lon, radius_m)
+    except OverpassUnavailableError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return OSMRestaurantsResponse(
+        center={"lat": lat, "lon": lon},
+        radius_m=radius_m,
+        restaurants=tuple(restaurants),
+    )
 
 
 @app.get("/restaurants/{restaurant_id}", response_model=RestaurantResponse)

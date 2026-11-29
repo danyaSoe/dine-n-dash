@@ -20,23 +20,44 @@ const isValidTime = (value: string): boolean =>
 const isNonNegativeInteger = (value: string): boolean =>
   /^\d+$/.test(value)
 
+function hasValidCoordinates(
+  location: Location | undefined,
+): location is Location & { latitude: number; longitude: number } {
+  return (
+    typeof location?.latitude === 'number' &&
+    typeof location.longitude === 'number' &&
+    Number.isFinite(location.latitude) &&
+    Number.isFinite(location.longitude) &&
+    location.latitude >= -90 &&
+    location.latitude <= 90 &&
+    location.longitude >= -180 &&
+    location.longitude <= 180
+  )
+}
+
 export function validateMealPlannerForm(
   values: MealPlannerFormValues,
   locations: Location[],
 ): MealPlannerFormErrors {
   const errors: MealPlannerFormErrors = {}
-  const locationNames = new Set(locations.map((location) => location.name))
+  const locationsById = new Map(
+    locations.map((location) => [location.id, location]),
+  )
 
   if (!values.origin) {
     errors.origin = 'Pilih lokasi keberangkatan.'
-  } else if (!locationNames.has(values.origin)) {
+  } else if (!locationsById.has(values.origin)) {
     errors.origin = 'Pilih lokasi dari daftar yang tersedia.'
+  } else if (!hasValidCoordinates(locationsById.get(values.origin))) {
+    errors.origin = 'Koordinat lokasi keberangkatan belum tersedia.'
   }
 
   if (!values.destination) {
     errors.destination = 'Pilih gedung kelas berikutnya.'
-  } else if (!locationNames.has(values.destination)) {
+  } else if (!locationsById.has(values.destination)) {
     errors.destination = 'Pilih lokasi dari daftar yang tersedia.'
+  } else if (!hasValidCoordinates(locationsById.get(values.destination))) {
+    errors.destination = 'Koordinat gedung kelas belum tersedia.'
   }
 
   if (!isValidTime(values.ready_time)) {
@@ -68,10 +89,30 @@ export function validateMealPlannerForm(
 
 export function buildRecommendationRequest(
   values: MealPlannerFormValues,
+  locations: Location[],
 ): RecommendationRequest {
+  const originLocation = locations.find(
+    (location) => location.id === values.origin,
+  )
+  const destinationLocation = locations.find(
+    (location) => location.id === values.destination,
+  )
+  if (
+    !hasValidCoordinates(originLocation) ||
+    !hasValidCoordinates(destinationLocation)
+  ) {
+    throw new Error(
+      'Pilih gedung ITB dengan koordinat OpenStreetMap sebelum membuat rekomendasi.',
+    )
+  }
+
   const commonFields = {
-    origin: values.origin,
-    destination: values.destination,
+    origin: originLocation.name,
+    destination: destinationLocation.name,
+    origin_lat: originLocation.latitude,
+    origin_lon: originLocation.longitude,
+    destination_lat: destinationLocation.latitude,
+    destination_lon: destinationLocation.longitude,
     ready_time: values.ready_time,
     class_start: values.class_start,
     buffer_minutes: Number(values.buffer_minutes),

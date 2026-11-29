@@ -3,6 +3,16 @@ services:
     build:
       context: ./campus-mobility-service
       dockerfile: Dockerfile
+    environment:
+      JAMHIJAU_BASE_URL: ${JAMHIJAU_BASE_URL:-https://fah.stei.site/api}
+      JAMHIJAU_DEFAULT_PROFILE: ${JAMHIJAU_DEFAULT_PROFILE:-umum}
+      JAMHIJAU_TIMEOUT: ${JAMHIJAU_TIMEOUT:-10}
+      PARKIRIN_BASE_URL: ${PARKIRIN_BASE_URL:-https://sebatskuy.site/api}
+      PARKIRIN_TIMEOUT: ${PARKIRIN_TIMEOUT:-10}
+      PARKIRIN_CACHE_TTL: ${PARKIRIN_CACHE_TTL:-45}
+      OVERPASS_BASE_URL: ${OVERPASS_BASE_URL:-https://overpass-api.de/api/interpreter}
+      OVERPASS_TIMEOUT_SECONDS: ${OVERPASS_TIMEOUT_SECONDS:-30}
+      OVERPASS_CACHE_TTL_SECONDS: ${OVERPASS_CACHE_TTL_SECONDS:-60}
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.50
@@ -21,6 +31,10 @@ services:
     build:
       context: ./food-service
       dockerfile: Dockerfile
+    environment:
+      OVERPASS_BASE_URL: ${OVERPASS_BASE_URL:-https://overpass-api.de/api/interpreter}
+      OVERPASS_TIMEOUT_SECONDS: ${OVERPASS_TIMEOUT_SECONDS:-30}
+      OVERPASS_CACHE_TTL_SECONDS: ${OVERPASS_CACHE_TTL_SECONDS:-60}
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.50
@@ -46,6 +60,7 @@ services:
       MOBILITY_SERVICE_URL: http://campus-mobility-service:8000
       FOOD_SERVICE_URL: http://food-service:8000
       SERVICE_TIMEOUT_SECONDS: "3"
+      FOOD_DISCOVERY_TIMEOUT_SECONDS: ${FOOD_DISCOVERY_TIMEOUT_SECONDS:-35}
     depends_on:
       campus-mobility-service:
         condition: service_healthy
