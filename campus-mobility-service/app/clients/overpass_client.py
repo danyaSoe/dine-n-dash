@@ -9,6 +9,9 @@ import httpx
 from app.schemas import Location
 
 DEFAULT_BASE_URL = "https://overpass-api.de/api/interpreter"
+DEFAULT_FALLBACK_BASE_URLS = (
+    "https://overpass.openstreetmap.fr/api/interpreter",
+)
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_CACHE_TTL_SECONDS = 60.0
 
@@ -34,8 +37,19 @@ def build_campus_query() -> str:
     return _CAMPUS_QUERY
 
 
-def _configuration() -> tuple[str, float, float]:
-    base_url = os.getenv("OVERPASS_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+def _configuration() -> tuple[list[str], float, float]:
+    base_urls = [
+        os.getenv("OVERPASS_BASE_URL", DEFAULT_BASE_URL).rstrip("/"),
+        *(
+            url.strip().rstrip("/")
+            for url in os.getenv("OVERPASS_BASE_URLS", "").split(",")
+            if url.strip()
+        ),
+    ]
+    if not os.getenv("OVERPASS_BASE_URLS"):
+        base_urls.extend(DEFAULT_FALLBACK_BASE_URLS)
+
+    base_urls = list(dict.fromkeys(url for url in base_urls if url))
     try:
         timeout = float(
             os.getenv("OVERPASS_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS))
@@ -52,7 +66,7 @@ def _configuration() -> tuple[str, float, float]:
             "must be positive numbers."
         ) from exc
 
-    if not base_url:
+    if not base_urls:
         raise OverpassUnavailableError("OVERPASS_BASE_URL must not be empty.")
     if not math.isfinite(timeout) or timeout <= 0:
         raise OverpassUnavailableError(
@@ -62,7 +76,7 @@ def _configuration() -> tuple[str, float, float]:
         raise OverpassUnavailableError(
             "OVERPASS_CACHE_TTL_SECONDS must be a positive number."
         )
-    return base_url, timeout, cache_ttl
+    return base_urls, timeout, cache_ttl
 
 
 def _coordinate(value: object, minimum: float, maximum: float) -> float | None:
@@ -139,8 +153,8 @@ def parse_campus_response(payload: object) -> list[Location]:
 
 
 async def get_itb_buildings() -> list[Location]:
-    base_url, timeout, cache_ttl = _configuration()
-    cache_key = (base_url, "ITB Ganesha")
+    base_urls, timeout, cache_ttl = _configuration()
+    cache_key = (base_urls[0], "ITB Ganesha")
     now = monotonic()
     cached = _CACHE.get(cache_key)
     if cached is not None:
@@ -149,40 +163,55 @@ async def get_itb_buildings() -> list[Location]:
             return [location.model_copy(deep=True) for location in locations]
         del _CACHE[cache_key]
 
-    try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.post(
-                base_url,
-                content=build_campus_query(),
-                headers={
-                    "Content-Type": "text/plain; charset=utf-8",
-                    "User-Agent": "Dine-N-Dash/1.0",
-                },
+    last_error: OverpassUnavailableError | None = None
+    for base_url in base_urls:
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                response = await client.post(
+                    base_url,
+                    content=build_campus_query(),
+                    headers={
+                        "Content-Type": "text/plain; charset=utf-8",
+                        "User-Agent": "Dine-N-Dash/1.0",
+                    },
+                )
+                response.raise_for_status()
+        except httpx.TimeoutException as exc:
+            last_error = OverpassUnavailableError("Overpass request timed out.")
+            continue
+        except httpx.HTTPStatusError as exc:
+            last_error = OverpassUnavailableError(
+                f"Overpass returned HTTP {exc.response.status_code}."
             )
-            response.raise_for_status()
-    except httpx.TimeoutException as exc:
-        raise OverpassUnavailableError("Overpass request timed out.") from exc
-    except httpx.HTTPStatusError as exc:
-        raise OverpassUnavailableError(
-            f"Overpass returned HTTP {exc.response.status_code}."
-        ) from exc
-    except httpx.InvalidURL as exc:
-        raise OverpassUnavailableError(
-            "OVERPASS_BASE_URL is not a valid URL."
-        ) from exc
-    except httpx.RequestError as exc:
-        raise OverpassUnavailableError(
-            f"Overpass request failed ({type(exc).__name__})."
-        ) from exc
+            continue
+        except httpx.InvalidURL as exc:
+            last_error = OverpassUnavailableError(
+                "OVERPASS_BASE_URL is not a valid URL."
+            )
+            continue
+        except httpx.RequestError as exc:
+            last_error = OverpassUnavailableError(
+                f"Overpass request failed ({type(exc).__name__})."
+            )
+            continue
 
-    try:
-        locations = parse_campus_response(response.json())
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise OverpassUnavailableError("Overpass returned invalid JSON.") from exc
-    except OverpassUnavailableError as exc:
-        raise OverpassUnavailableError(
-            "Overpass returned an invalid campus response."
-        ) from exc
+        try:
+            locations = parse_campus_response(response.json())
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            last_error = OverpassUnavailableError(
+                "Overpass returned invalid JSON."
+            )
+            continue
+        except OverpassUnavailableError as exc:
+            last_error = OverpassUnavailableError(
+                "Overpass returned an invalid campus response."
+            )
+            continue
+        break
+    else:
+        raise last_error or OverpassUnavailableError(
+            "Overpass did not return a usable campus response."
+        )
 
     _CACHE[cache_key] = (
         monotonic() + cache_ttl,

@@ -10,6 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.schemas import OSMRestaurant
 
 DEFAULT_BASE_URL = "https://overpass-api.de/api/interpreter"
+DEFAULT_FALLBACK_BASE_URLS = (
+    "https://overpass.openstreetmap.fr/api/interpreter",
+)
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_CACHE_TTL_SECONDS = 60.0
 
@@ -41,8 +44,18 @@ _CACHE: dict[
 ] = {}
 
 
-def _configuration() -> tuple[str, float, float]:
-    base_url = os.getenv("OVERPASS_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+def _configuration() -> tuple[list[str], float, float]:
+    base_urls = [
+        os.getenv("OVERPASS_BASE_URL", DEFAULT_BASE_URL).rstrip("/"),
+        *(
+            url.strip().rstrip("/")
+            for url in os.getenv("OVERPASS_BASE_URLS", "").split(",")
+            if url.strip()
+        ),
+    ]
+    if not os.getenv("OVERPASS_BASE_URLS"):
+        base_urls.extend(DEFAULT_FALLBACK_BASE_URLS)
+    base_urls = list(dict.fromkeys(url for url in base_urls if url))
     try:
         timeout = float(
             os.getenv("OVERPASS_TIMEOUT_SECONDS", str(DEFAULT_TIMEOUT_SECONDS))
@@ -59,7 +72,7 @@ def _configuration() -> tuple[str, float, float]:
             "must be positive numbers."
         ) from exc
 
-    if not base_url:
+    if not base_urls:
         raise OverpassUnavailableError("OVERPASS_BASE_URL must not be empty.")
     if not math.isfinite(timeout) or timeout <= 0:
         raise OverpassUnavailableError(
@@ -70,7 +83,7 @@ def _configuration() -> tuple[str, float, float]:
             "OVERPASS_CACHE_TTL_SECONDS must be a positive number."
         )
 
-    return base_url, timeout, cache_ttl
+    return base_urls, timeout, cache_ttl
 
 
 def _format_coordinate(value: float) -> str:
@@ -226,8 +239,8 @@ async def get_nearby_restaurants(
     radius_m: int = 2000,
 ) -> list[OSMRestaurant]:
     search = _Search(lat=lat, lon=lon, radius_m=radius_m)
-    base_url, timeout, cache_ttl = _configuration()
-    cache_key = (base_url, search.lat, search.lon, search.radius_m)
+    base_urls, timeout, cache_ttl = _configuration()
+    cache_key = (base_urls[0], search.lat, search.lon, search.radius_m)
     now = monotonic()
 
     cached = _CACHE.get(cache_key)
@@ -238,7 +251,17 @@ async def get_nearby_restaurants(
         del _CACHE[cache_key]
 
     query = build_overpass_query(search.lat, search.lon, search.radius_m)
-    restaurants = await _request_overpass(base_url, timeout, query)
+    last_error: OverpassUnavailableError | None = None
+    for base_url in base_urls:
+        try:
+            restaurants = await _request_overpass(base_url, timeout, query)
+            break
+        except OverpassUnavailableError as exc:
+            last_error = exc
+    else:
+        raise last_error or OverpassUnavailableError(
+            "Overpass did not return a usable restaurant response."
+        )
     _CACHE[cache_key] = (
         monotonic() + cache_ttl,
         [restaurant.model_copy(deep=True) for restaurant in restaurants],

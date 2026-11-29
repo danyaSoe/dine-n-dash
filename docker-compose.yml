@@ -11,6 +11,7 @@ services:
       PARKIRIN_TIMEOUT: ${PARKIRIN_TIMEOUT:-10}
       PARKIRIN_CACHE_TTL: ${PARKIRIN_CACHE_TTL:-45}
       OVERPASS_BASE_URL: ${OVERPASS_BASE_URL:-https://overpass-api.de/api/interpreter}
+      OVERPASS_BASE_URLS: ${OVERPASS_BASE_URLS:-https://overpass.openstreetmap.fr/api/interpreter}
       OVERPASS_TIMEOUT_SECONDS: ${OVERPASS_TIMEOUT_SECONDS:-30}
       OVERPASS_CACHE_TTL_SECONDS: ${OVERPASS_CACHE_TTL_SECONDS:-60}
     restart: unless-stopped
@@ -33,6 +34,7 @@ services:
       dockerfile: Dockerfile
     environment:
       OVERPASS_BASE_URL: ${OVERPASS_BASE_URL:-https://overpass-api.de/api/interpreter}
+      OVERPASS_BASE_URLS: ${OVERPASS_BASE_URLS:-https://overpass.openstreetmap.fr/api/interpreter}
       OVERPASS_TIMEOUT_SECONDS: ${OVERPASS_TIMEOUT_SECONDS:-30}
       OVERPASS_CACHE_TTL_SECONDS: ${OVERPASS_CACHE_TTL_SECONDS:-60}
     restart: unless-stopped

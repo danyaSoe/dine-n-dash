@@ -48,8 +48,8 @@ menggunakan jarak garis lurus Haversine pada 4,5 km/jam, bukan rute jalan
 aktual. Waktu tunggu yang tidak tersedia diasumsikan 10 menit; durasi makan
 mengikuti input pengguna. Jam buka dan dukungan mode makan OSM ditandai belum
 terverifikasi dan tidak digunakan untuk mengecualikan kandidat. UI juga
-menampilkan catatan asumsi serta atribusi sumber. Bagian **Restoran Terdekat**
-tetap dapat dipakai untuk eksplorasi terpisah.
+menampilkan catatan asumsi serta atribusi sumber. Daftar **Restoran Terdekat**
+tanpa pemeriksaan jadwal tidak ditampilkan di UI.
 
 ## Informasi lingkungan dan parkir
 
@@ -85,5 +85,7 @@ npm run build
 ```
 
 `npm test` memverifikasi API client, termasuk URL internal serta parameter
-koordinat gedung dan form lokasi. Pengujian memakai mock response; hasil mock
-tidak membuktikan konektivitas live ke Overpass, JamHijau, atau ParkirIn.
+koordinat gedung dan form lokasi. Pengujian memakai mock response. Konektivitas
+live Overpass juga telah diuji langsung pada mirror fallback France, tetapi
+hasil browser dan unit test tetap tidak boleh dianggap bukti JamHijau atau
+ParkirIn live.

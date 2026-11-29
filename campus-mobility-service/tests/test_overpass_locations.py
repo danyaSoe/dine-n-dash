@@ -171,6 +171,56 @@ def test_request_posts_query_and_caches_building_results(
     assert requests[0].headers["user-agent"] == "Dine-N-Dash/1.0"
 
 
+def test_request_falls_back_to_secondary_overpass_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "OVERPASS_BASE_URL",
+        "https://overpass.primary.example/api/interpreter",
+    )
+    monkeypatch.setenv(
+        "OVERPASS_BASE_URLS",
+        "https://overpass.secondary.example/api/interpreter",
+    )
+    monkeypatch.setenv("OVERPASS_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("OVERPASS_CACHE_TTL_SECONDS", "60")
+
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if "primary" in str(request.url):
+            return httpx.Response(502)
+        return httpx.Response(
+            200,
+            json={
+                "elements": [
+                    {
+                        "type": "way",
+                        "id": 42,
+                        "center": {"lat": -6.891, "lon": 107.611},
+                        "tags": {"building": "university", "name": "Labtek V"},
+                    }
+                ]
+            },
+        )
+
+    transport = httpx.MockTransport(handler)
+    async_client = httpx.AsyncClient
+
+    def create_client(*, timeout: float) -> httpx.AsyncClient:
+        return async_client(transport=transport, timeout=timeout)
+
+    monkeypatch.setattr(overpass_client.httpx, "AsyncClient", create_client)
+
+    locations = asyncio.run(overpass_client.get_itb_buildings())
+
+    assert [location.name for location in locations] == ["Labtek V"]
+    assert len(requests) == 2
+    assert "primary" in str(requests[0].url)
+    assert "secondary" in str(requests[1].url)
+
+
 def test_invalid_overpass_payload_is_reported() -> None:
     with pytest.raises(
         overpass_client.OverpassUnavailableError,

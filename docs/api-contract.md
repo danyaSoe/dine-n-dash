@@ -269,12 +269,18 @@ mode makan dari OSM tidak dianggap terverifikasi.
 | Variable | Default | Fungsi |
 |---|---|---|
 | `OVERPASS_BASE_URL` | `https://overpass-api.de/api/interpreter` | Endpoint query lokasi dan restoran Overpass |
+| `OVERPASS_BASE_URLS` | `https://overpass.openstreetmap.fr/api/interpreter` | Fallback endpoint dipisah koma |
 | `OVERPASS_TIMEOUT_SECONDS` | `30` | Timeout request Overpass |
 | `OVERPASS_CACHE_TTL_SECONDS` | `60` | Lama cache discovery dalam detik |
 
 Docker Compose meneruskan variabel Overpass ke Campus Mobility dan Food
-Service. Request test menggunakan mock dan tidak memerlukan akses live ke
-Overpass.
+Service. `OVERPASS_BASE_URLS` dapat berisi beberapa fallback dipisah koma;
+client mencoba URL secara berurutan setelah kegagalan timeout atau HTTP.
+Konfigurasi default menggunakan mirror
+`https://overpass.openstreetmap.fr/api/interpreter` setelah endpoint utama
+`overpass-api.de`. Mirror tersebut berhasil diuji pada 29 November 2026
+mengembalikan 79 gedung bernama di area ITB Ganesha dan kandidat restoran
+Bandung melalui data OpenStreetMap live.
 
 ## Meal Planning Service
 

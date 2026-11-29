@@ -177,6 +177,62 @@ def test_request_posts_overpass_query_to_configured_endpoint(
     assert requests[0].headers["user-agent"] == "Dine-N-Dash/1.0"
 
 
+def test_request_falls_back_to_secondary_overpass_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "OVERPASS_BASE_URL",
+        "https://overpass.primary.example/api/interpreter",
+    )
+    monkeypatch.setenv(
+        "OVERPASS_BASE_URLS",
+        "https://overpass.secondary.example/api/interpreter",
+    )
+    monkeypatch.setenv("OVERPASS_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("OVERPASS_CACHE_TTL_SECONDS", "60")
+
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if "primary" in str(request.url):
+            return httpx.Response(502)
+        return httpx.Response(
+            200,
+            json={
+                "elements": [
+                    {
+                        "type": "node",
+                        "id": 123,
+                        "lat": -6.8915,
+                        "lon": 107.6107,
+                        "tags": {
+                            "amenity": "restaurant",
+                            "name": "Warung OSM",
+                        },
+                    }
+                ]
+            },
+        )
+
+    transport = httpx.MockTransport(handler)
+    async_client = httpx.AsyncClient
+
+    def create_client(*, timeout: float) -> httpx.AsyncClient:
+        return async_client(transport=transport, timeout=timeout)
+
+    monkeypatch.setattr(overpass.httpx, "AsyncClient", create_client)
+
+    restaurants = asyncio.run(
+        overpass.get_nearby_restaurants(-6.8915, 107.6107)
+    )
+
+    assert [restaurant.name for restaurant in restaurants] == ["Warung OSM"]
+    assert len(requests) == 2
+    assert "primary" in str(requests[0].url)
+    assert "secondary" in str(requests[1].url)
+
+
 @pytest.mark.parametrize(
     ("response", "error"),
     [

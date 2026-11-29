@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 
 import RecommendationResults from './components/RecommendationResults'
-import RestaurantDiscovery from './components/RestaurantDiscovery'
 import { ApiError, getLocations, getRecommendations } from './services/api'
 import {
   buildRecommendationRequest,
@@ -630,15 +629,6 @@ function App() {
           <RecommendationResults
             response={recommendationResponse}
             request={submittedRequest}
-          />
-        )}
-
-        {formValues.origin && (
-          <RestaurantDiscovery
-            key={formValues.origin}
-            location={locations.find(
-              (location) => location.id === formValues.origin,
-            )}
           />
         )}
       </main>

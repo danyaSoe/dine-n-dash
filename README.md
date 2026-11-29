@@ -11,8 +11,10 @@ Tahap backend 1–8 selesai dan diuji di lingkungan lokal. Frontend web Meal
 Planner React + TypeScript kini tersedia. Jalur rekomendasi lama, restoran
 sample, rute legacy, dan waktu tunggu sample tetap tersedia. Alur utama kini
 mengambil gedung ITB Ganesha dan kandidat restoran dari OpenStreetMap melalui
-Overpass; kelengkapan data dan koneksi live belum dapat diverifikasi pada
-validasi ini karena endpoint Overpass sedang sibuk. User Service hanya
+Overpass. Endpoint utama `overpass-api.de` dapat penuh; konfigurasi memakai
+mirror fallback OpenStreetMap France, yang terverifikasi mengembalikan data
+gedung dan restoran Bandung live pada 29 November 2026. Ketersediaan data tetap
+mengikuti kelengkapan OpenStreetMap. User Service hanya
 memvalidasi format request;
 penyimpanan akun, registrasi aktif, dan autentikasi belum tersedia. Docker
 Compose dan gateway sudah divalidasi secara lokal. Deployment STB, Cloudflare
@@ -249,8 +251,8 @@ Ganesha. Meal Planning memakai koordinat kedua gedung untuk meminta kandidat
 restoran OSM dalam radius 2 km dari lokasi keberangkatan. JamHijau dan ParkirIn
 ditampilkan pada setiap kartu rekomendasi berdasarkan koordinat restoran;
 kegagalan salah satu API eksternal tidak menghalangi hasil rekomendasi atau
-data dari API lainnya. UI juga mempertahankan bagian eksplorasi restoran
-terdekat yang dapat diminta secara terpisah.
+data dari API lainnya. UI hanya menampilkan kandidat yang sudah dinilai
+terhadap jadwal pengguna, bukan daftar restoran terdekat tanpa konsiderasi waktu.
 
 JamHijau menyediakan prakiraan risiko lingkungan 24 jam dan rentang waktu
 hijau. Implementasi memakai profil `umum` secara default, meneruskan response
@@ -270,8 +272,13 @@ reservasi atau pembayaran ParkirIn.
 
 Campus Mobility mencari gedung bernama pada area universitas ITB Ganesha;
 Food Service mencari restoran, kafe, fast food, dan food court dalam radius
-yang diminta. Kedua client menggunakan Overpass POST dan cache in-memory
-default 60 detik, serta menyertakan atribusi OpenStreetMap. Untuk kandidat OSM,
+yang diminta. Kedua client menggunakan Overpass POST dengan fallback endpoint,
+cache in-memory default 60 detik, serta menyertakan atribusi OpenStreetMap.
+Endpoint utama default tetap `overpass-api.de`; bila tidak tersedia atau
+penuh, client mencoba endpoint fallback yang dikonfigurasi. Konfigurasi
+default mengaktifkan `overpass.openstreetmap.fr/api/interpreter`, yang pada
+pengujian 29 November 2026 berhasil mengembalikan gedung ITB dan restoran
+Bandung secara live. Untuk kandidat OSM,
 estimasi waktu jalan menggunakan jarak garis lurus pada 4,5 km/jam; waktu
 tunggu diasumsikan 10 menit. Jam buka dan dukungan mode makan berstatus belum
 terverifikasi dan tidak digunakan untuk menyingkirkan kandidat. Hasil bukan
@@ -310,6 +317,7 @@ restoran operasional terverifikasi belum tersedia.
 | `PARKIRIN_TIMEOUT` | Timeout request ParkirIn, dalam detik | `10` |
 | `PARKIRIN_CACHE_TTL` | TTL cache ketersediaan ParkirIn, dalam detik | `45` |
 | `OVERPASS_BASE_URL` | Endpoint Overpass untuk lokasi dan restoran | `https://overpass-api.de/api/interpreter` |
+| `OVERPASS_BASE_URLS` | Daftar fallback Overpass dipisah koma | `https://overpass.openstreetmap.fr/api/interpreter` |
 | `OVERPASS_TIMEOUT_SECONDS` | Timeout request Overpass, dalam detik | `30` |
 | `OVERPASS_CACHE_TTL_SECONDS` | TTL cache data OSM, dalam detik | `60` |
 | `FOOD_DISCOVERY_TIMEOUT_SECONDS` | Timeout pencarian restoran dari Meal Planning | `35` |
