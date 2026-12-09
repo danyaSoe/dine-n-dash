@@ -14,6 +14,8 @@ import type {
   RecommendationsResponse,
   LocationsResponse,
 } from './types/api'
+import UiIcon from './components/UiIcon'
+import lunchBuddy from './assets/lunch-buddy.svg'
 import './App.css'
 
 const initialFormValues: MealPlannerFormValues = {
@@ -246,47 +248,43 @@ function App() {
         <div className="content-width header-content">
           <a className="brand" href="/" aria-label="Dine-N-Dash, halaman utama">
             <span className="brand-mark" aria-hidden="true">
-              D
+              <UiIcon name="meal" />
             </span>
-            <span>Dine-N-Dash</span>
+            <span>dine<span className="brand-n">n</span>dash<span className="brand-period">.</span></span>
           </a>
+          <span className="header-motto">SEDIKIT JEDA. BANYAK TENAGA.</span>
           <p className="header-tagline">
-            Temukan waktu makan di sela jadwal kuliah
+            <UiIcon name="pin" /> ITB Ganesha
           </p>
         </div>
       </header>
 
       <main className="content-width page-content">
         <section className="page-intro" aria-labelledby="page-title">
-          <p className="eyebrow">Perencana waktu makan kampus</p>
-          <h1 id="page-title">Atur waktu makan di sela kelas</h1>
-          <p className="intro-copy">
-            Rencanakan jedamu dengan mempertimbangkan perjalanan, waktu tunggu,
-            durasi makan, dan kelas berikutnya.
-          </p>
+          <div className="intro-text">
+            <p className="eyebrow"><span className="intro-spark" aria-hidden="true">✳</span> BUAT KAMU YANG JADWALNYA PADAT.</p>
+            <h1 id="page-title">Laper?<br />Makan<br /><span>dulu.</span></h1>
+            <p className="intro-copy">
+              Jeda kelas boleh singkat.<br />Urusan makan, tetap sempat.
+            </p>
+          </div>
+          <div className="hero-art" aria-hidden="true">
+            <img className="lunch-buddy" src={lunchBuddy} alt="" />
+            <span className="hero-sticker">isi perut,<br />lanjut gas!</span>
+          </div>
+          <p className="hero-footnote">KAMI HITUNG WAKTUNYA. KAMU TINGGAL MAKAN.</p>
         </section>
-
-        <aside className="sample-notice" aria-label="Informasi data">
-          <span className="notice-mark" aria-hidden="true">
-            i
-          </span>
-          <p>
-            Pilihan gedung dan tempat makan berasal dari OpenStreetMap.
-            Perjalanan memakai estimasi jarak garis lurus; jam buka dan
-            dukungan cara makan belum terverifikasi.
-          </p>
-        </aside>
 
         <section className="planner-card" aria-labelledby="planner-title">
           <div className="planner-heading">
             <div>
-              <p className="eyebrow">Mulai rencanakan</p>
-              <h2 id="planner-title">Rencanakan waktu makan</h2>
+              <p className="eyebrow">SEBELUM LANJUT NGAMPUS</p>
+              <h2 id="planner-title">Atur jeda makanmu.</h2>
             </div>
           </div>
           <p className="planner-description">
-            Waktu awal hanya contoh untuk memudahkan pengujian. Sesuaikan
-            dengan jadwalmu; formulir tidak dikirim otomatis.
+            Cari tempat makan yang pas di sela jadwalmu.
+            Waktu di bawah ini contoh, tinggal sesuaikan.
           </p>
 
           {locationsLoading && (
@@ -337,10 +335,10 @@ function App() {
               <div className="form-section">
                 <div className="form-section-heading">
                   <span className="section-index" aria-hidden="true">
-                    1
+                    <UiIcon name="pin" />
                   </span>
                   <div>
-                    <h3>Lokasi perjalanan</h3>
+                    <h3>Rutenya ke mana?</h3>
                     <p>Pilih titik awal dan gedung kelas tujuan.</p>
                   </div>
                 </div>
@@ -421,10 +419,10 @@ function App() {
               <div className="form-section">
                 <div className="form-section-heading">
                   <span className="section-index" aria-hidden="true">
-                    2
+                    <UiIcon name="clock" />
                   </span>
                   <div>
-                    <h3>Jadwal kelas</h3>
+                    <h3>Punya waktu berapa?</h3>
                     <p>Gunakan waktu lokal untuk rencana hari ini.</p>
                   </div>
                 </div>
@@ -516,10 +514,10 @@ function App() {
               <div className="form-section meal-section">
                 <div className="form-section-heading">
                   <span className="section-index" aria-hidden="true">
-                    3
+                    <UiIcon name="meal" />
                   </span>
                   <div>
-                    <h3>Cara makan</h3>
+                    <h3>Makan di sini atau dibungkus?</h3>
                     <p>Pilih cara makan yang sesuai dengan jedamu.</p>
                   </div>
                 </div>
@@ -537,7 +535,7 @@ function App() {
                     />
                     <span className="radio-indicator" aria-hidden="true" />
                     <span>
-                      <strong>Makan di tempat</strong>
+                      <strong><UiIcon name="meal" /> Makan di tempat</strong>
                       <small>Tambahkan durasi untuk makan di lokasi.</small>
                     </span>
                   </label>
@@ -553,7 +551,7 @@ function App() {
                     />
                     <span className="radio-indicator" aria-hidden="true" />
                     <span>
-                      <strong>Bawa pulang</strong>
+                      <strong><UiIcon name="bag" /> Bawa pulang</strong>
                       <small>Tanpa durasi makan di tempat.</small>
                     </span>
                   </label>
@@ -599,17 +597,29 @@ function App() {
             </fieldset>
 
             <div className="form-footer">
+              <p className="submit-hint"><UiIcon name="clock" /> Jalan, tunggu, makan. Semua ikut dihitung.</p>
               <button
                 className="submit-button"
                 type="submit"
                 disabled={!canPlan || isSubmitting}
               >
-                {isSubmitting ? 'Mencari rekomendasi…' : 'Cari rekomendasi'}
-                {!isSubmitting && <span aria-hidden="true">→</span>}
+                <UiIcon name="search" />
+                {isSubmitting ? 'Mencari rekomendasi…' : 'Cari tempat makan'}
               </button>
             </div>
           </form>
         </section>
+
+        <aside className="sample-notice" aria-label="Informasi data">
+          <span className="notice-mark" aria-hidden="true">
+            i
+          </span>
+          <p>
+            Pilihan gedung dan tempat makan berasal dari OpenStreetMap.
+            Perjalanan memakai estimasi jarak garis lurus; jam buka dan
+            dukungan cara makan belum terverifikasi.
+          </p>
+        </aside>
 
         {isSubmitting && (
           <p className="search-status" role="status" aria-live="polite">
@@ -631,6 +641,7 @@ function App() {
             request={submittedRequest}
           />
         )}
+        <footer className="page-footer"><span>Dine-N-Dash</span><p>Jeda singkat. Makan nikmat.</p></footer>
       </main>
     </div>
   )
