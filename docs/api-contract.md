@@ -370,8 +370,10 @@ asumsi ini dikirim bersama respons OSM dan ditampilkan pada UI.
 Meal Planning memanggil Food (`/restaurants`, `/availability`,
 `/restaurants/discover`) dan Mobility (`/routes/estimate`) melalui HTTP.
 `FOOD_DISCOVERY_TIMEOUT_SECONDS` mengatur timeout untuk endpoint discovery
-(default 35 detik), terpisah dari `SERVICE_TIMEOUT_SECONDS` untuk dependency
-lain (default 3 detik). `FOOD_SERVICE_URL` dan
+(default 70 detik di Docker Compose), terpisah dari
+`SERVICE_TIMEOUT_SECONDS` untuk dependency lain (default 3 detik). Timeout
+gateway untuk Meal Planning adalah 90 detik agar discovery dapat mencoba
+endpoint Overpass utama dan fallback secara berurutan. `FOOD_SERVICE_URL` dan
 `MOBILITY_SERVICE_URL` menentukan base URL. Default lokal masing-masing
 `http://127.0.0.1:8002` dan `http://127.0.0.1:8001`; Docker Compose
 menggantinya dengan hostname service Docker. `SERVICE_TIMEOUT_SECONDS`
@@ -395,14 +397,82 @@ rekomendasi dan tidak mengubah hasil perhitungan.
 | Method | Path | Respons |
 |---|---|---|
 | GET | `/health` | Health check |
-| POST | `/auth/register` | Validasi input; HTTP 501 untuk input valid |
-| POST | `/auth/login` | Validasi input; HTTP 501 untuk input valid |
+| POST | `/auth/register` | Membuat akun role `user`, membuat sesi cookie; HTTP 201 |
+| POST | `/auth/login` | Verifikasi kredensial dan menerbitkan access JWT |
+| POST | `/auth/session` | Login web dan membuat cookie sesi HttpOnly |
+| GET | `/auth/me` | Validasi token dan data pengguna |
+| POST | `/auth/logout` | Mencabut sesi aktif; HTTP 204 |
 
-Kedua request memakai `email` berformat email valid dan `password` 12–128
-karakter. Input invalid menghasilkan HTTP 422. Nilai password tidak
-dipantulkan pada respons error validasi. Input valid menghasilkan HTTP 501:
-belum ada penyimpanan akun, password hashing, verifikasi kredensial, atau token.
-Service tidak menyimpan password dan tidak memberi respons login sukses palsu.
+`POST /auth/login` menerima email dan password (12–128 karakter):
+
+```json
+{
+  "email": "student@example.com",
+  "password": "LongEnoughPassword123"
+}
+```
+
+Frontend web mendaftar melalui `POST /auth/register` atau login melalui
+`POST /auth/session`, dengan payload email dan password yang sama. Registrasi
+mengembalikan HTTP 201 dan langsung membuat sesi; kedua endpoint mengembalikan
+data pengguna tanpa access token di body, dan mengirim JWT sebagai cookie
+`dine_n_dash_session` dengan flag `HttpOnly`, `SameSite=Lax`, dan
+`Path=/api/users/auth`. `AUTH_COOKIE_SECURE=true` menambahkan flag `Secure` dan
+wajib digunakan saat deployment melalui HTTPS; default `false` hanya untuk
+pengembangan lokal HTTP.
+
+Email yang tidak dikenal dan password yang salah memberikan HTTP 401 dengan
+pesan generik. Email yang sudah terdaftar menghasilkan HTTP 409. Input tidak
+valid menghasilkan HTTP 422; password tidak dipantulkan dalam detail validasi.
+Registrasi publik hanya dapat membuat role `user`; akun `admin` tetap dibuat
+operator. `POST /auth/login` sukses mengembalikan:
+
+```json
+{
+  "access_token": "<JWT>",
+  "token_type": "bearer",
+  "expires_in": 900,
+  "user": {
+    "email": "student@example.com",
+    "role": "user"
+  }
+}
+```
+
+Endpoint `/auth/me` dan `/auth/logout` menerima
+`Authorization: Bearer <access_token>` untuk client native atau cookie sesi
+untuk frontend web. `/auth/me` mengembalikan HTTP 401 jika kredensial tidak
+ada, token invalid/kedaluwarsa, atau sesi telah dicabut. Logout mencatat
+pencabutan `jti` di database dan menghapus cookie web. Access token
+ditandatangani dengan HS256 dan default masa berlaku 15 menit. Session registry
+SQLite menyimpan waktu kedaluwarsa dan status pencabutan.
+
+Akun admin dibuat operator di luar API menggunakan perintah provisioning
+interaktif yang meminta password secara tersembunyi:
+
+```powershell
+Set-Location user-service
+python -m app.provision_user student@example.com
+```
+
+Jalankan `python -m app.provision_user --help` untuk melihat pilihan role
+`user`/`admin`. Semua password di-hash memakai PBKDF2-HMAC-SHA256 dengan salt
+acak; password plaintext tidak disimpan. Database default adalah
+`./data/users.sqlite3`; Compose menyimpannya pada named volume `user-data`.
+
+User Service wajib dikonfigurasi dengan `JWT_SECRET_KEY` minimal 32 byte dan
+tidak memakai nilai default. Generate key dengan
+`python -c "import secrets; print(secrets.token_urlsafe(48))"` dan simpan di
+environment deployment, bukan source control. `JWT_ACCESS_TOKEN_TTL_MINUTES`
+mengatur masa berlaku (default 15).
+
+Endpoint Meal Planning, Food, dan Mobility tetap publik seperti kontrak
+sebelumnya; middleware JWT belum diterapkan di service-service tersebut agar
+tidak mengubah fitur dan kontrak yang sudah berjalan. Login cookie/Bearer
+melindungi endpoint sesi User Service. Role disertakan pada respons/token
+tetapi belum membatasi resource bisnis. Tidak ada API Key antarkelompok yang
+dikelola oleh repository ini; mekanisme tersebut berbeda dari JWT pengguna
+dan belum tersedia.
 
 ## API Gateway lokal (Docker Compose)
 
@@ -431,7 +501,9 @@ Port service internal tidak dipublikasikan langsung ke host.
   tidak melewati jam tutup.
 - Health check hanya memastikan aplikasi merespons, tidak memeriksa semua
   dependency.
-- User Service hanya kerangka validasi; autentikasi/penyimpanan belum
-  diimplementasikan.
+- Pengguna dapat mendaftar sendiri dengan role `user`; provisioning operator
+  tetap diperlukan untuk membuat akun `admin`.
+- Login frontend menggunakan cookie sesi User Service; login Expo dan
+  SecureStore belum tersedia di repository ini.
 - Docker/Nginx hanya untuk penggunaan lokal. STB, Cloudflare Tunnel, dan URL
   publik belum dikonfigurasi atau diuji.

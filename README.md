@@ -14,10 +14,10 @@ mengambil gedung ITB Ganesha dan kandidat restoran dari OpenStreetMap melalui
 Overpass. Endpoint utama `overpass-api.de` dapat penuh; konfigurasi memakai
 mirror fallback OpenStreetMap France, yang terverifikasi mengembalikan data
 gedung dan restoran Bandung live pada 29 November 2026. Ketersediaan data tetap
-mengikuti kelengkapan OpenStreetMap. User Service hanya
-memvalidasi format request;
-penyimpanan akun, registrasi aktif, dan autentikasi belum tersedia. Docker
-Compose dan gateway sudah divalidasi secara lokal. Deployment STB, Cloudflare
+mengikuti kelengkapan OpenStreetMap. User Service menyediakan registrasi publik,
+login JWT, validasi sesi, pencabutan sesi saat logout, dan provisioning akun
+admin lokal. Docker Compose dan gateway sudah divalidasi secara lokal.
+Deployment STB, Cloudflare
 Tunnel, dan URL publik belum dilakukan. Endpoint JamHijau dan ParkirIn tersedia
 melalui Campus Mobility, tetapi koneksi upstream belum diverifikasi langsung.
 
@@ -108,8 +108,11 @@ Semua service menyediakan `GET /health`. Endpoint utama:
 | Food | `GET /restaurants/{restaurant_id}` | Detail restoran |
 | Food | `GET /restaurants/{restaurant_id}/availability?arrival_time=11:40&meal_mode=dine_in` | Status buka, mode layanan, waktu tunggu |
 | Meal Planning | `POST /recommendations` | Rekomendasi OSM berdasarkan jadwal dan koordinat gedung |
-| User | `POST /auth/register` | Validasi request; saat ini HTTP 501 |
-| User | `POST /auth/login` | Validasi request; saat ini HTTP 501 |
+| User | `POST /auth/register` | Membuat akun user dan sesi cookie |
+| User | `POST /auth/login` | Verifikasi akun dan menerbitkan JWT |
+| User | `POST /auth/session` | Login web melalui cookie HttpOnly |
+| User | `GET /auth/me` | Memvalidasi JWT dan mengembalikan pengguna |
+| User | `POST /auth/logout` | Mencabut sesi JWT |
 
 Respons dan aturan API lengkap dijelaskan di [docs/api-contract.md](docs/api-contract.md).
 Dokumentasi interaktif FastAPI tersedia di `/docs` pada setiap service.
@@ -169,8 +172,18 @@ uvicorn app.main:app --reload --port 8003
 
 ```powershell
 Set-Location user-service
+$env:JWT_SECRET_KEY = "<secret acak minimal 32 byte>"
+$env:AUTH_DATABASE_PATH = ".\data\users.sqlite3"
 uvicorn app.main:app --reload --port 8004
 ```
+
+Generate secret secara lokal menggunakan `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+Pengguna dapat mendaftar dari halaman sign-up frontend. Untuk membuat akun
+admin, gunakan `python -m app.provision_user admin@example.com`; perintah
+meminta password secara tersembunyi. Untuk Compose, simpan secret di file
+`.env` lokal (jangan commit), lalu provision menggunakan
+`docker compose exec user-service python -m app.provision_user student@example.com`.
+Database akun dan sesi disimpan pada named volume Compose `user-data`.
 
 Periksa `/health` pada port 8001–8004. `POST /recommendations` memerlukan
 Mobility dan Food aktif. `.env.example` tidak dimuat otomatis oleh aplikasi
@@ -203,8 +216,8 @@ Pop-Location
 ```
 
 Tes mencakup validasi/error API, kalkulasi rekomendasi, request dependency
-HTTP, parser dan API discovery OSM, estimasi koordinat, keamanan kerangka autentikasi, serta health
-check. Tes frontend tersedia melalui `npm run lint`, `npm test`, dan
+HTTP, parser dan API discovery OSM, estimasi koordinat, hashing password,
+login JWT, sesi, logout, serta health check. Tes frontend tersedia melalui `npm run lint`, `npm test`, dan
 `npm run build` di direktori `frontend`; semua request API pada tes UI memakai
 mock.
 
@@ -214,6 +227,9 @@ Prasyarat: Docker Desktop berjalan. Compose membangun empat FastAPI service dan
 menjalankan Nginx API Gateway pada port host 8080 secara default.
 
 ```powershell
+Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+# Simpan hasil generator sebagai JWT_SECRET_KEY di .env lokal.
 docker compose build
 docker compose up -d
 docker compose ps
@@ -226,6 +242,13 @@ Endpoint melalui gateway:
 - `http://127.0.0.1:8080/api/food/restaurants`
 - `http://127.0.0.1:8080/api/meal-planning/health`
 - `http://127.0.0.1:8080/api/users/health`
+
+Registrasi tersedia di `POST /api/users/auth/register`, dan login di
+`POST /api/users/auth/session`; keduanya membuat sesi cookie HttpOnly melalui
+frontend. Untuk membuat admin pertama, jalankan
+`docker compose exec user-service python -m app.provision_user admin@example.com`.
+Detail kontrak ada pada
+[docs/api-contract.md](docs/api-contract.md).
 
 Untuk rekomendasi, kirim request contoh di atas ke
 `http://127.0.0.1:8080/api/meal-planning/recommendations`. Nginx menghapus
@@ -307,6 +330,10 @@ restoran operasional terverifikasi belum tersedia.
 | Variable | Penggunaan | Default/contoh |
 |---|---|---|
 | `GATEWAY_PORT` | Port host Nginx di Docker Compose | `8080` |
+| `JWT_SECRET_KEY` | Kunci signing JWT User Service, minimal 32 byte | wajib; jangan commit |
+| `JWT_ACCESS_TOKEN_TTL_MINUTES` | Masa berlaku access token | `15` |
+| `AUTH_COOKIE_SECURE` | Wajibkan HTTPS untuk cookie sesi web | `false` lokal; `true` production |
+| `AUTH_DATABASE_PATH` | Lokasi database SQLite User Service | `./data/users.sqlite3` lokal; `/data/users.sqlite3` Compose |
 | `MOBILITY_SERVICE_URL` | URL Mobility untuk Meal Planning lokal | `http://127.0.0.1:8001` |
 | `FOOD_SERVICE_URL` | URL Food untuk Meal Planning lokal | `http://127.0.0.1:8002` |
 | `SERVICE_TIMEOUT_SECONDS` | Timeout request dependency Meal Planning | `3` |
@@ -320,15 +347,16 @@ restoran operasional terverifikasi belum tersedia.
 | `OVERPASS_BASE_URLS` | Daftar fallback Overpass dipisah koma | `https://overpass.openstreetmap.fr/api/interpreter` |
 | `OVERPASS_TIMEOUT_SECONDS` | Timeout request Overpass, dalam detik | `30` |
 | `OVERPASS_CACHE_TTL_SECONDS` | TTL cache data OSM, dalam detik | `60` |
-| `FOOD_DISCOVERY_TIMEOUT_SECONDS` | Timeout pencarian restoran dari Meal Planning | `35` |
+| `FOOD_DISCOVERY_TIMEOUT_SECONDS` | Timeout pencarian restoran dari Meal Planning | `70` |
 
 `MOBILITY_PORT`, `FOOD_PORT`, `MEAL_PLANNING_PORT`, dan `USER_PORT` di
 `.env.example` adalah referensi port untuk perintah Uvicorn lokal; saat ini
 port lokal diberikan secara eksplisit pada perintah Uvicorn dan Compose tidak
 membaca variabel tersebut.
 
-`.env.example` hanya berisi nilai non-secret. Salin ke `.env` bila perlu
-mengatur Compose; `.env` diabaikan Git. Compose meneruskan konfigurasi
+`.env.example` hanya memberi tempat kosong untuk secret, bukan nilai secret.
+Generate `JWT_SECRET_KEY` dan isi hanya pada `.env` lokal sebelum menjalankan
+Compose; `.env` diabaikan Git. Compose meneruskan konfigurasi
 JamHijau/ParkirIn ke Campus Mobility, Overpass ke Campus Mobility dan Food
 Service, serta timeout discovery ke Meal Planning.
 Untuk menjalankan Uvicorn tanpa Docker, variabel opsional ini dapat diset di
@@ -356,8 +384,11 @@ permintaan.
   direkomendasikan.
 - Untuk `takeaway`, durasi makan di lokasi adalah nol. `dine_in` memerlukan
   `meal_duration_minutes`.
-- User Service tidak menyimpan atau memverifikasi kredensial. Input valid pada
-  register/login menghasilkan HTTP 501; input invalid menghasilkan HTTP 422.
+- Akun pengguna dapat dibuat melalui registrasi publik; akun admin diprovisikan
+  administrator melalui perintah lokal.
+- User Service menyimpan hash password PBKDF2-HMAC-SHA256, bukan password.
+- Frontend React web memakai cookie HttpOnly untuk sesi login; integrasi
+  React Native/Expo dan SecureStore belum tersedia di repository ini.
 
 ## TODO setelah STB tersedia
 

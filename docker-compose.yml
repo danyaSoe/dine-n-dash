@@ -62,7 +62,7 @@ services:
       MOBILITY_SERVICE_URL: http://campus-mobility-service:8000
       FOOD_SERVICE_URL: http://food-service:8000
       SERVICE_TIMEOUT_SECONDS: "3"
-      FOOD_DISCOVERY_TIMEOUT_SECONDS: ${FOOD_DISCOVERY_TIMEOUT_SECONDS:-35}
+      FOOD_DISCOVERY_TIMEOUT_SECONDS: ${FOOD_DISCOVERY_TIMEOUT_SECONDS:-70}
     depends_on:
       campus-mobility-service:
         condition: service_healthy
@@ -83,6 +83,13 @@ services:
     build:
       context: ./user-service
       dockerfile: Dockerfile
+    environment:
+      AUTH_DATABASE_PATH: /data/users.sqlite3
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      JWT_ACCESS_TOKEN_TTL_MINUTES: ${JWT_ACCESS_TOKEN_TTL_MINUTES:-15}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+    volumes:
+      - user-data:/data
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.50
@@ -123,3 +130,6 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+
+volumes:
+  user-data:
