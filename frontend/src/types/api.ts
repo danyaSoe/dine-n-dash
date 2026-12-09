@@ -1,5 +1,17 @@
 export type MealMode = 'dine_in' | 'takeaway'
 
+export interface LoginCredentials {
+  email: string
+  password: string
+}
+
+export type RegistrationCredentials = LoginCredentials
+
+export interface AuthUser {
+  email: string
+  role: 'user' | 'admin'
+}
+
 export interface Location {
   id: string
   name: string

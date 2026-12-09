@@ -9,6 +9,7 @@ import {
   type MealPlannerFormValues,
 } from './services/mealPlannerForm'
 import type {
+  AuthUser,
   Location,
   RecommendationRequest,
   RecommendationsResponse,
@@ -16,6 +17,10 @@ import type {
 } from './types/api'
 import UiIcon from './components/UiIcon'
 import lunchBuddy from './assets/lunch-buddy.svg'
+import LoginScreen from './components/LoginScreen'
+import RegisterScreen from './components/RegisterScreen'
+import { AuthProvider } from './auth/AuthContext'
+import { useAuth } from './auth/useAuth'
 import './App.css'
 
 const initialFormValues: MealPlannerFormValues = {
@@ -44,6 +49,14 @@ const fieldInputIds: Record<(typeof formFieldOrder)[number], string> = {
   class_start: 'class-start',
   buffer_minutes: 'buffer-minutes',
   meal_duration_minutes: 'meal-duration',
+}
+
+type AuthScreen = 'login' | 'register'
+
+function getAuthScreen(): AuthScreen {
+  return new URLSearchParams(window.location.search).get('auth') === 'signup'
+    ? 'register'
+    : 'login'
 }
 
 function getLocationErrorMessage(error: unknown): string {
@@ -131,7 +144,23 @@ function getRecommendationError(error: unknown): {
   }
 }
 
-function App() {
+interface MealPlannerScreenProps {
+  user: AuthUser
+  isLoggingOut: boolean
+  logoutError: string
+  sessionError: string
+  onLogout: () => void
+  onRetrySession: () => void
+}
+
+function MealPlannerScreen({
+  user,
+  isLoggingOut,
+  logoutError,
+  sessionError,
+  onLogout,
+  onRetrySession,
+}: MealPlannerScreenProps) {
   const [locations, setLocations] = useState<Location[]>([])
   const [locationAttribution, setLocationAttribution] = useState('')
   const [locationsLoading, setLocationsLoading] = useState(true)
@@ -253,13 +282,37 @@ function App() {
             <span>dine<span className="brand-n">n</span>dash<span className="brand-period">.</span></span>
           </a>
           <span className="header-motto">SEDIKIT JEDA. BANYAK TENAGA.</span>
-          <p className="header-tagline">
-            <UiIcon name="pin" /> ITB Ganesha
-          </p>
+          <div className="header-account">
+            <p className="header-tagline">
+              <UiIcon name="pin" /> ITB Ganesha
+            </p>
+            <span className="header-email" title={user.email}>{user.email}</span>
+            <button
+              className="logout-button"
+              type="button"
+              disabled={isLoggingOut}
+              onClick={onLogout}
+            >
+              {isLoggingOut ? 'Keluar…' : 'Keluar'}
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="content-width page-content">
+        {sessionError && (
+          <div className="session-warning" role="status">
+            <span>{sessionError}</span>
+            <button type="button" onClick={onRetrySession}>
+              Coba verifikasi
+            </button>
+          </div>
+        )}
+        {logoutError && (
+          <p className="logout-error" role="alert">
+            {logoutError}
+          </p>
+        )}
         <section className="page-intro" aria-labelledby="page-title">
           <div className="intro-text">
             <p className="eyebrow"><span className="intro-spark" aria-hidden="true">✳</span> BUAT KAMU YANG JADWALNYA PADAT.</p>
@@ -644,6 +697,101 @@ function App() {
         <footer className="page-footer"><span>Dine-N-Dash</span><p>Jeda singkat. Makan nikmat.</p></footer>
       </main>
     </div>
+  )
+}
+
+function AuthenticatedApp() {
+  const {
+    user,
+    isCheckingSession,
+    sessionError,
+    login,
+    register,
+    logout,
+    retrySession,
+  } = useAuth()
+  const [authScreen, setAuthScreen] = useState<AuthScreen>(getAuthScreen)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+
+  useEffect(() => {
+    const handlePopState = () => setAuthScreen(getAuthScreen())
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  function navigateAuthScreen(screen: AuthScreen) {
+    const url = new URL(window.location.href)
+    if (screen === 'register') {
+      url.searchParams.set('auth', 'signup')
+    } else {
+      url.searchParams.delete('auth')
+    }
+    window.history.pushState({ authScreen: screen }, '', url)
+    setAuthScreen(screen)
+  }
+
+  async function handleLogout() {
+    setIsLoggingOut(true)
+    setLogoutError('')
+    try {
+      await logout()
+      navigateAuthScreen('login')
+    } catch {
+      setLogoutError('Logout belum berhasil. Periksa koneksi lalu coba lagi.')
+    } finally {
+      setIsLoggingOut(false)
+    }
+  }
+
+  if (isCheckingSession) {
+    return (
+      <main className="auth-loading" role="status" aria-live="polite">
+        <span className="login-spinner" aria-hidden="true" />
+        Memeriksa sesi…
+      </main>
+    )
+  }
+
+  if (!user) {
+    if (authScreen === 'register') {
+      return (
+        <RegisterScreen
+          onRegister={register}
+          onNavigateToLogin={() => navigateAuthScreen('login')}
+          sessionError={sessionError}
+          onRetrySession={retrySession}
+        />
+      )
+    }
+
+    return (
+      <LoginScreen
+        onLogin={login}
+        onNavigateToRegister={() => navigateAuthScreen('register')}
+        sessionError={sessionError}
+        onRetrySession={retrySession}
+      />
+    )
+  }
+
+  return (
+    <MealPlannerScreen
+      user={user}
+      isLoggingOut={isLoggingOut}
+      logoutError={logoutError}
+      sessionError={sessionError}
+      onLogout={() => void handleLogout()}
+      onRetrySession={() => void retrySession()}
+    />
+  )
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedApp />
+    </AuthProvider>
   )
 }
 

@@ -9,9 +9,13 @@ restaurant discovery, and supporting JamHijau and ParkirIn information cards.
 
 Requirements: Node.js 20.19+ and npm.
 
-From the repository root, start the backend API Gateway:
+From the repository root, create a local `.env` from `.env.example`, set a
+random `JWT_SECRET_KEY` (at least 32 bytes), and start the backend API Gateway:
 
 ```powershell
+Copy-Item .env.example .env
+# Generate a key with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+# Put the generated value on the JWT_SECRET_KEY line in .env.
 docker compose up -d
 Set-Location frontend
 npm ci
@@ -26,8 +30,19 @@ the Vite proxy and use a different API base URL.
 
 The main recommendation flow uses OpenStreetMap buildings and restaurant
 candidates. The legacy curated restaurant catalogue and name-based walking
-routes remain sample data. Authentication, booking, and a managed restaurant
-catalog are not implemented.
+routes remain sample data. Sign-up uses the User Service `/auth/register`
+endpoint and immediately creates a session; login uses `/auth/session`. Both
+use an HttpOnly cookie and `/auth/me` session check. Logout revokes the current
+session. New public accounts receive the `user` role. To provision an admin:
+
+```powershell
+docker compose exec user-service python -m app.provision_user student@example.com
+```
+
+For frontend-only testing with User Service running locally on port 8004, set
+`VITE_USER_API_PROXY_TARGET=http://localhost:8004` before `npm run dev`. The
+proxy strips `/api/users` when forwarding to that local service. Meal Planner
+data still requires the API Gateway.
 
 ## Lokasi dan rekomendasi OpenStreetMap
 

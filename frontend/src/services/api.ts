@@ -1,9 +1,12 @@
 import type {
   Coordinates,
+  AuthUser,
   EnvironmentRiskResponse,
   LocationsResponse,
+  LoginCredentials,
   OSMRestaurantsResponse,
   ParkingAvailabilityResponse,
+  RegistrationCredentials,
   RecommendationRequest,
   RecommendationsResponse,
 } from '../types/api'
@@ -33,6 +36,10 @@ async function requestJsonUncached<T>(
   init?: RequestInit,
 ): Promise<T> {
   const response = await fetch(url, init)
+  if (response.status === 204) {
+    return undefined as T
+  }
+
   let payload: unknown
 
   try {
@@ -89,6 +96,41 @@ function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getLocations(): Promise<LocationsResponse> {
   return requestJson<LocationsResponse>('/api/mobility/locations')
+}
+
+export function createBrowserSession(
+  credentials: LoginCredentials,
+): Promise<AuthUser> {
+  return requestJson<AuthUser>('/api/users/auth/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(credentials),
+  })
+}
+
+export function createBrowserAccount(
+  credentials: RegistrationCredentials,
+): Promise<AuthUser> {
+  return requestJson<AuthUser>('/api/users/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(credentials),
+  })
+}
+
+export function getCurrentUser(): Promise<AuthUser> {
+  return requestJson<AuthUser>('/api/users/auth/me', {
+    credentials: 'same-origin',
+  })
+}
+
+export function endBrowserSession(): Promise<void> {
+  return requestJson<void>('/api/users/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin',
+  })
 }
 
 export function getRecommendations(
