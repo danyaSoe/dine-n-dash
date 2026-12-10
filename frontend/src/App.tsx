@@ -25,11 +25,11 @@ import './App.css'
 const initialFormValues: MealPlannerFormValues = {
   origin: '',
   destination: '',
-  ready_time: '11:40',
-  class_start: '12:30',
-  buffer_minutes: '5',
+  ready_time: '',
+  class_start: '',
+  buffer_minutes: '',
   meal_mode: 'dine_in',
-  meal_duration_minutes: '18',
+  meal_duration_minutes: '',
 }
 
 const formFieldOrder = [
@@ -258,6 +258,13 @@ function MealPlannerScreen({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
+    // Route selection can only advance to the schedule, never call the API.
+    if (plannerStep === 1) {
+      goToScheduleStep()
+      return
+    }
+    if (plannerStep !== 2 || !canPlan || isSubmitting) return
 
     const errors = validateMealPlannerForm(formValues, locations)
     setFieldErrors(errors)
@@ -665,7 +672,7 @@ function MealPlannerScreen({
 
             <div className="form-footer wizard-footer">
               <button className="back-button" type="button" onClick={() => plannerStep === 1 ? setPlannerStep(0) : setPlannerStep(1)} disabled={isSubmitting}>← <span>{plannerStep === 1 ? 'Kembali' : 'Ubah rute'}</span></button>
-              {plannerStep === 1 ? <button className="submit-button" type="button" onClick={goToScheduleStep} disabled={!canPlan || isSubmitting}>Lanjut <span aria-hidden="true">→</span></button> : <button className="submit-button" type="submit" disabled={!canPlan || isSubmitting}><UiIcon name="search" />{isSubmitting ? 'Mencari…' : 'Lihat rekomendasi'}</button>}
+              {plannerStep === 1 ? <button className="submit-button" key="next-step" type="button" onClick={(event) => { event.preventDefault(); goToScheduleStep() }} disabled={!canPlan || isSubmitting}>Lanjut <span aria-hidden="true">→</span></button> : <button className="submit-button" key="calculate" type="submit" disabled={!canPlan || isSubmitting}><UiIcon name="search" />{isSubmitting ? 'Mencari…' : 'Lihat rekomendasi'}</button>}
             </div>
           </form>
         </section>}
