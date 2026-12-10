@@ -10,12 +10,10 @@ restaurant discovery, and supporting JamHijau and ParkirIn information cards.
 Requirements: Node.js 20.19+ and npm.
 
 From the repository root, create a local `.env` from `.env.example`, set a
-random `JWT_SECRET_KEY` (at least 32 bytes), and start the backend API Gateway:
+and start the backend API Gateway:
 
 ```powershell
 Copy-Item .env.example .env
-# Generate a key with: python -c "import secrets; print(secrets.token_urlsafe(48))"
-# Put the generated value on the JWT_SECRET_KEY line in .env.
 docker compose up -d
 Set-Location frontend
 npm ci
@@ -24,7 +22,7 @@ npm run dev
 
 Vite prints the local URL when the development server starts. No `.env` file
 is needed for the default setup: `/api` requests are proxied to
-`http://localhost:8080`. To use another gateway, set
+`http://localhost:8085`. To use another gateway, set
 `VITE_API_PROXY_TARGET`. Set `VITE_API_BASE_URL` only if requests should bypass
 the Vite proxy and use a different API base URL.
 
@@ -56,7 +54,7 @@ atribusi OpenStreetMap. Saat pengguna meminta rekomendasi, frontend mengirim
 nama serta koordinat asal/tujuan ke Meal Planning. Meal Planning lalu memakai
 endpoint internal Food:
 
-- `GET /api/food/restaurants/discover?lat=...&lon=...&radius_m=2000`
+- `GET /api/food/restaurants/discover?lat=...&lon=...&radius_m=1500`
 
 Kandidat restoran OSM dipakai dalam perhitungan jadwal. Estimasi perjalanan
 menggunakan jarak garis lurus Haversine pada 4,5 km/jam, bukan rute jalan

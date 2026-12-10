@@ -24,7 +24,7 @@ from app.services import (
     supports_meal_mode,
 )
 
-app = FastAPI(title="Food Service")
+app = FastAPI(root_path="/api/food", title="Food Service")
 
 
 @app.get("/health")
@@ -48,7 +48,7 @@ async def discover_restaurants(
             le=10000,
             description="Search radius in meters; maximum 10,000 m.",
         ),
-    ] = 2000,
+    ] = 1500,
 ) -> OSMRestaurantsResponse:
     try:
         restaurants = await get_nearby_restaurants(lat, lon, radius_m)

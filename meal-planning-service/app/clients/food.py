@@ -24,11 +24,11 @@ def get_restaurants() -> RestaurantsResponse:
 def get_restaurant_discoveries(
     latitude: float,
     longitude: float,
-    radius_m: int = 2000,
+    radius_m: int = 1500,
 ) -> OSMRestaurantsResponse:
     base_url = service_url("FOOD_SERVICE_URL", "http://127.0.0.1:8002")
     try:
-        timeout = float(os.getenv("FOOD_DISCOVERY_TIMEOUT_SECONDS", "35"))
+        timeout = float(os.getenv("FOOD_DISCOVERY_TIMEOUT_SECONDS", "65"))
     except ValueError as exc:
         raise DependencyRequestError(
             "Food Service",

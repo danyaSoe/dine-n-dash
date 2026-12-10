@@ -20,7 +20,7 @@ describe('external information API client', () => {
           data_source: 'openstreetmap',
           attribution: '© OpenStreetMap contributors',
           center: { lat: -6.8915, lon: 107.6107 },
-          radius_m: 2000,
+          radius_m: 1500,
           restaurants: [],
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -31,7 +31,7 @@ describe('external information API client', () => {
     await getRestaurantDiscoveries(coordinates)
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/food/restaurants/discover?lat=-6.8915&lon=107.6107&radius_m=2000',
+      '/api/food/restaurants/discover?lat=-6.8915&lon=107.6107&radius_m=1500',
       { signal: undefined },
     )
   })

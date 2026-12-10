@@ -64,9 +64,9 @@ def test_discovery_returns_empty_list_when_overpass_has_no_matches(
     )
 
     assert response.status_code == 200
-    fake_get_nearby_restaurants.assert_awaited_once_with(-6.8915, 107.6107, 2000)
+    fake_get_nearby_restaurants.assert_awaited_once_with(-6.8915, 107.6107, 1500)
     assert response.json()["restaurants"] == []
-    assert response.json()["radius_m"] == 2000
+    assert response.json()["radius_m"] == 1500
 
 
 def test_discovery_returns_bad_gateway_when_overpass_is_unavailable(

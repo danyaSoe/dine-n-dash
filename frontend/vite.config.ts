@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
           target:
             env.VITE_USER_API_PROXY_TARGET ||
             env.VITE_API_PROXY_TARGET ||
-            'http://localhost:8080',
+            'http://localhost:8085',
           changeOrigin: true,
           ...(env.VITE_USER_API_PROXY_TARGET
             ? {
@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
             : {}),
         },
         '/api': {
-          target: env.VITE_API_PROXY_TARGET || 'http://localhost:8080',
+          target: env.VITE_API_PROXY_TARGET || 'http://localhost:8085',
           changeOrigin: true,
         },
       },

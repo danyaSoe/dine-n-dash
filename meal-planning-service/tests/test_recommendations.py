@@ -146,10 +146,10 @@ def test_osm_recommendation_uses_estimates_and_retains_restaurant_coordinates(
     monkeypatch.setattr(
         planner,
         "get_restaurant_discoveries",
-        lambda lat, lon: OSMRestaurantsResponse(
+        lambda lat, lon, radius_m=1500: OSMRestaurantsResponse(
             attribution="© OpenStreetMap contributors",
             center={"lat": lat, "lon": lon},
-            radius_m=2000,
+            radius_m=radius_m,
             restaurants=(restaurant,),
         ),
     )
@@ -208,16 +208,87 @@ def test_osm_recommendation_uses_estimates_and_retains_restaurant_coordinates(
     assert len(response.estimation_notes or []) == 3
 
 
+def test_osm_recommendations_use_nearest_three_inside_1500_meters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    restaurants = tuple(
+        OSMRestaurant(
+            osm_id=index,
+            osm_type="node",
+            name=f"Cafe {index}",
+            lat=0,
+            lon=longitude,
+            amenity="cafe",
+            opening_hours=None,
+        )
+        for index, longitude in enumerate((0.004, 0.001, 0.002, 0.003, 0.02), 1)
+    )
+    discovery_calls: list[tuple[float, float, int]] = []
+
+    def discover(lat: float, lon: float, radius_m: int = 1500) -> OSMRestaurantsResponse:
+        discovery_calls.append((lat, lon, radius_m))
+        return OSMRestaurantsResponse(
+            attribution="© OpenStreetMap contributors",
+            center={"lat": lat, "lon": lon},
+            radius_m=radius_m,
+            restaurants=restaurants,
+        )
+
+    route_destinations: list[str] = []
+
+    def estimate_route(
+        origin: str,
+        destination: str,
+        *,
+        origin_coordinates: tuple[float, float] | None = None,
+        destination_coordinates: tuple[float, float] | None = None,
+    ) -> RouteEstimateResponse:
+        del origin_coordinates, destination_coordinates
+        route_destinations.append(destination if origin == "Campus" else origin)
+        return RouteEstimateResponse(
+            data_source="coordinate_estimate",
+            origin=origin,
+            destination=destination,
+            walking_minutes=1,
+        )
+
+    monkeypatch.setattr(planner, "get_restaurant_discoveries", discover)
+    monkeypatch.setattr(planner, "get_route_estimate", estimate_route)
+
+    response = planner.create_recommendations(
+        RecommendationRequest.model_validate(
+            request_payload(
+                origin="Campus",
+                destination="Class",
+                origin_lat=0,
+                origin_lon=0,
+                destination_lat=0,
+                destination_lon=0.001,
+            )
+        )
+    )
+
+    assert discovery_calls == [(0, 0, 1500)]
+    assert response.success is True
+    assert {item.restaurant_name for item in response.recommendations} == {
+        "Cafe 2",
+        "Cafe 3",
+        "Cafe 4",
+    }
+    assert "Cafe 1" not in route_destinations
+    assert "Cafe 5" not in route_destinations
+
+
 def test_osm_recommendation_reports_empty_candidate_list(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
         planner,
         "get_restaurant_discoveries",
-        lambda lat, lon: OSMRestaurantsResponse(
+        lambda lat, lon, radius_m=1500: OSMRestaurantsResponse(
             attribution="© OpenStreetMap contributors",
             center={"lat": lat, "lon": lon},
-            radius_m=2000,
+            radius_m=radius_m,
             restaurants=(),
         ),
     )
@@ -236,7 +307,7 @@ def test_osm_recommendation_reports_empty_candidate_list(
     assert response.success is False
     assert response.data_source == "openstreetmap"
     assert response.recommendations == []
-    assert "radius 2 km" in response.unavailable_reasons[0]
+    assert "radius 1,5 km" in response.unavailable_reasons[0]
 
 
 def test_late_candidate_is_not_recommended(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -525,7 +596,7 @@ def test_restaurant_discovery_client_uses_coordinates_and_extended_timeout(
                 "data_source": "openstreetmap",
                 "attribution": "© OpenStreetMap contributors",
                 "center": {"lat": -6.89, "lon": 107.61},
-                "radius_m": 2000,
+                "radius_m": 1500,
                 "restaurants": [],
             },
             request=httpx.Request("GET", url),
@@ -533,7 +604,7 @@ def test_restaurant_discovery_client_uses_coordinates_and_extended_timeout(
 
     monkeypatch.setattr(httpx, "get", mock_get)
     monkeypatch.setenv("FOOD_SERVICE_URL", "http://food.internal")
-    monkeypatch.setenv("FOOD_DISCOVERY_TIMEOUT_SECONDS", "35")
+    monkeypatch.setenv("FOOD_DISCOVERY_TIMEOUT_SECONDS", "65")
 
     response = food.get_restaurant_discoveries(-6.89, 107.61)
 
@@ -541,8 +612,8 @@ def test_restaurant_discovery_client_uses_coordinates_and_extended_timeout(
     assert calls == [
         (
             "http://food.internal/restaurants/discover",
-            {"lat": "-6.89", "lon": "107.61", "radius_m": "2000"},
-            35,
+            {"lat": "-6.89", "lon": "107.61", "radius_m": "1500"},
+            65,
         )
     ]
 

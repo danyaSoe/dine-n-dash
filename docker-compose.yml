@@ -62,7 +62,7 @@ services:
       MOBILITY_SERVICE_URL: http://campus-mobility-service:8000
       FOOD_SERVICE_URL: http://food-service:8000
       SERVICE_TIMEOUT_SECONDS: "3"
-      FOOD_DISCOVERY_TIMEOUT_SECONDS: ${FOOD_DISCOVERY_TIMEOUT_SECONDS:-70}
+      FOOD_DISCOVERY_TIMEOUT_SECONDS: ${FOOD_DISCOVERY_TIMEOUT_SECONDS:-65}
     depends_on:
       campus-mobility-service:
         condition: service_healthy
@@ -75,7 +75,7 @@ services:
         - -c
         - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).read()"
       interval: 10s
-      timeout: 3s
+      timeout: 10s
       retries: 5
       start_period: 10s
 
@@ -83,16 +83,42 @@ services:
     build:
       context: ./user-service
       dockerfile: Dockerfile
-    environment:
-      AUTH_DATABASE_PATH: /data/users.sqlite3
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
-      JWT_ACCESS_TOKEN_TTL_MINUTES: ${JWT_ACCESS_TOKEN_TTL_MINUTES:-15}
-      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
-    volumes:
-      - user-data:/data
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.50
+    environment:
+      USER_DB_PATH: /data/users.sqlite3
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-604800}
+    volumes:
+      - user-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).read()"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  api-docs-service:
+    build:
+      context: ./api-docs-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 96m
+    cpus: 0.20
+    depends_on:
+      campus-mobility-service:
+        condition: service_healthy
+      food-service:
+        condition: service_healthy
+      meal-planning-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -110,9 +136,10 @@ services:
     mem_limit: 64m
     cpus: 0.25
     ports:
-      - "${GATEWAY_PORT:-8080}:80"
+      - "${GATEWAY_PORT:-8085}:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/dist:/usr/share/nginx/html:ro
     depends_on:
       campus-mobility-service:
         condition: service_healthy
@@ -121,6 +148,8 @@ services:
       meal-planning-service:
         condition: service_healthy
       user-service:
+        condition: service_healthy
+      api-docs-service:
         condition: service_healthy
     healthcheck:
       test:

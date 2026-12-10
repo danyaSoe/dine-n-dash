@@ -148,7 +148,7 @@ export function getRecommendations(
 
 export function getRestaurantDiscoveries(
   coordinates: Coordinates,
-  radiusMeters = 2000,
+  radiusMeters = 1500,
   signal?: AbortSignal,
 ): Promise<OSMRestaurantsResponse> {
   const query = new URLSearchParams({

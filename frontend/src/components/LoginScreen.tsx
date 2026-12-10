@@ -91,7 +91,6 @@ export default function LoginScreen({
               <span className="brand-period">.</span>
             </span>
           </a>
-          <span className="header-motto">SEDIKIT JEDA. BANYAK TENAGA.</span>
           <p className="header-tagline">
             <UiIcon name="pin" /> ITB Ganesha
           </p>
@@ -100,29 +99,12 @@ export default function LoginScreen({
 
       <main className="content-width auth-content">
         <section className="auth-promo" aria-labelledby="auth-promo-title">
-          <p className="eyebrow">
-            <span aria-hidden="true">✳</span> BUAT KAMU YANG JADWALNYA PADAT.
-          </p>
-          <h1 id="auth-promo-title">
-            Jeda singkat.
-            <br />
-            Makan <span>dulu.</span>
-          </h1>
-          <p className="auth-promo-copy">
-            Masuk untuk merencanakan makan di sela jadwal kuliahmu.
-          </p>
+          <h1 id="auth-promo-title">Makan di <span>sela kelas.</span></h1>
           <img src={lunchBuddy} alt="" className="auth-illustration" />
-          <p className="auth-promo-footnote">
-            KAMI HITUNG WAKTUNYA. KAMU TINGGAL MAKAN.
-          </p>
         </section>
 
         <section className="login-card" aria-labelledby="login-title">
-          <p className="eyebrow">SELAMAT DATANG KEMBALI</p>
-          <h2 id="login-title">Masuk ke akunmu.</h2>
-          <p className="login-description">
-            Gunakan email dan kata sandi akun Dine-N-Dash.
-          </p>
+          <h2 id="login-title">Masuk</h2>
 
           {sessionError && (
             <div className="login-alert" role="status">
@@ -209,15 +191,8 @@ export default function LoginScreen({
               Daftar sekarang
             </a>
           </p>
-          <p className="login-security-note">
-            Sesi memakai cookie HttpOnly; gunakan HTTPS untuk deployment.
-          </p>
         </section>
       </main>
-      <footer className="content-width auth-footer">
-        <span>Dine-N-Dash</span>
-        <p>Jeda singkat. Makan nikmat.</p>
-      </footer>
     </div>
   )
 }

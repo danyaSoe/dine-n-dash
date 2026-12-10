@@ -225,7 +225,6 @@ function EnvironmentCard({
     >
       <div className="external-card-heading">
         <div>
-          <p className="eyebrow">Prakiraan pendukung</p>
           <h5 id={`${idPrefix}-environment-title`}>Kondisi Lingkungan</h5>
         </div>
         {coordinates && (
@@ -369,7 +368,6 @@ function ParkingCard({
     >
       <div className="external-card-heading">
         <div>
-          <p className="eyebrow">Informasi pendukung</p>
           <h5 id={`${idPrefix}-parking-title`}>
             Ketersediaan Parkir Terdekat
           </h5>
@@ -498,7 +496,6 @@ export default function ExternalInformation({
       aria-labelledby={`${idPrefix}-external-title`}
     >
       <div className="external-section-heading">
-        <p className="eyebrow">Informasi pendukung</p>
         <h4 id={`${idPrefix}-external-title`}>{heading}</h4>
         <p>{description}</p>
       </div>

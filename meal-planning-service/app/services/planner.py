@@ -1,3 +1,4 @@
+import math
 from datetime import time
 
 from app.clients.errors import RouteUnavailableError
@@ -15,6 +16,9 @@ from app.schemas import (
 )
 
 OSM_WAITING_MINUTES = 10
+OSM_SEARCH_RADIUS_METERS = 1500
+OSM_MAX_RESTAURANTS_PER_REQUEST = 3
+EARTH_RADIUS_METERS = 6_371_008.8
 OSM_ESTIMATION_NOTES = [
     "Waktu perjalanan adalah estimasi jarak garis lurus dengan kecepatan jalan kaki 4,5 km/jam, bukan rute jalan.",
     "Waktu tunggu memakai asumsi 10 menit karena data antrean tidak tersedia di OpenStreetMap.",
@@ -44,6 +48,23 @@ def _unavailable(restaurant: Restaurant, reason: str) -> str:
     return f"{restaurant.name}: {reason}"
 
 
+def _distance_from_origin_m(
+    origin_lat: float,
+    origin_lon: float,
+    destination_lat: float,
+    destination_lon: float,
+) -> float:
+    latitude_delta = math.radians(destination_lat - origin_lat)
+    longitude_delta = math.radians(destination_lon - origin_lon)
+    haversine = (
+        math.sin(latitude_delta / 2) ** 2
+        + math.cos(math.radians(origin_lat))
+        * math.cos(math.radians(destination_lat))
+        * math.sin(longitude_delta / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_METERS * math.asin(min(1, math.sqrt(haversine)))
+
+
 def _create_osm_recommendations(
     request: RecommendationRequest,
 ) -> RecommendationsResponse:
@@ -52,7 +73,11 @@ def _create_osm_recommendations(
     assert request.destination_lat is not None
     assert request.destination_lon is not None
 
-    discovered = get_restaurant_discoveries(request.origin_lat, request.origin_lon)
+    discovered = get_restaurant_discoveries(
+        request.origin_lat,
+        request.origin_lon,
+        radius_m=OSM_SEARCH_RADIUS_METERS,
+    )
     arrival_deadline = (
         _minutes_after_midnight(request.class_start) - request.buffer_minutes
     )
@@ -61,7 +86,26 @@ def _create_osm_recommendations(
     origin_coordinates = (request.origin_lat, request.origin_lon)
     destination_coordinates = (request.destination_lat, request.destination_lon)
 
-    for restaurant in discovered.restaurants:
+    nearby_restaurants = sorted(
+        (
+            restaurant
+            for restaurant in discovered.restaurants
+            if _distance_from_origin_m(
+                request.origin_lat,
+                request.origin_lon,
+                restaurant.lat,
+                restaurant.lon,
+            ) <= OSM_SEARCH_RADIUS_METERS
+        ),
+        key=lambda restaurant: _distance_from_origin_m(
+            request.origin_lat,
+            request.origin_lon,
+            restaurant.lat,
+            restaurant.lon,
+        ),
+    )[:OSM_MAX_RESTAURANTS_PER_REQUEST]
+
+    for restaurant in nearby_restaurants:
         try:
             travel_to = get_route_estimate(
                 request.origin,
@@ -143,9 +187,9 @@ def _create_osm_recommendations(
         )
 
     recommendations.sort(key=lambda item: item.remaining_minutes, reverse=True)
-    if not discovered.restaurants:
+    if not nearby_restaurants:
         unavailable_reasons.append(
-            "Tidak ada tempat makan OpenStreetMap yang ditemukan dalam radius 2 km."
+            "Tidak ada tempat makan OpenStreetMap yang ditemukan dalam radius 1,5 km."
         )
 
     return RecommendationsResponse(

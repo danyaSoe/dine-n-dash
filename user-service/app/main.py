@@ -1,27 +1,54 @@
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from typing import Annotated
-
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+import hashlib
+import hmac
+import os
+import secrets
+from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app import auth
-from app.schemas import LoginRequest, LoginResponse, RegisterRequest, UserResponse
+from app.schemas import LoginRequest, RegisterRequest
+from app.storage import (
+    create_account,
+    create_session,
+    delete_session,
+    get_password_hash,
+    get_session_email,
+    hash_password,
+)
+
+app = FastAPI(root_path="/api/users", title="User Service")
+SESSION_COOKIE_NAME = "dnd_session"
+SESSION_TTL_SECONDS = int(os.getenv("SESSION_TTL_SECONDS", "604800"))
+COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "false").lower() in {
+    "1", "true", "yes", "on"
+}
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    auth.validate_configuration()
-    auth.initialize_database()
-    yield
+def _public_user(email: str) -> dict[str, str]:
+    return {"email": email, "role": "user"}
 
 
-app = FastAPI(title="User Service", lifespan=lifespan)
-bearer_scheme = HTTPBearer(auto_error=False)
-SESSION_COOKIE_NAME = "dine_n_dash_session"
-SESSION_COOKIE_PATH = "/api/users/auth"
+def _issue_session(response: Response, email: str) -> None:
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    create_session(email, token_hash, SESSION_TTL_SECONDS)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        path="/",
+    )
+
+
+def _request_user(request: Request) -> str | None:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        return None
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    return get_session_email(token_hash)
 
 
 @app.exception_handler(RequestValidationError)
@@ -47,118 +74,61 @@ def health_check() -> dict[str, str]:
 
 @app.post(
     "/auth/register",
-    status_code=201,
-    response_model=UserResponse,
-    responses={409: {"description": "An account with that email already exists."}},
+    status_code=status.HTTP_201_CREATED,
+    response_model=dict[str, str],
 )
-def register(request: RegisterRequest, response: Response) -> UserResponse:
-    try:
-        auth.create_user(request.email, request.password.get_secret_value())
-        result = auth.login(request.email, request.password.get_secret_value())
-    except ValueError as exc:
+def register(credentials: RegisterRequest, response: Response) -> dict[str, str]:
+    email = str(credentials.email).strip().lower()
+    if not create_account(email, hash_password(credentials.password.get_secret_value())):
         raise HTTPException(
-            status_code=409,
-            detail="Akun dengan email tersebut sudah terdaftar.",
-        ) from exc
-
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=result["access_token"],
-        max_age=result["expires_in"],
-        httponly=True,
-        secure=auth.auth_cookie_secure(),
-        samesite="lax",
-        path=SESSION_COOKIE_PATH,
-    )
-    return UserResponse(**result["user"])
-
-
-@app.post("/auth/login", response_model=LoginResponse)
-def login(request: LoginRequest) -> LoginResponse:
-    try:
-        result = auth.login(request.email, request.password.get_secret_value())
-    except PermissionError as exc:
-        raise HTTPException(
-            status_code=401,
-            detail=str(exc),
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
-    return LoginResponse(**result)
-
-
-@app.post("/auth/session", response_model=UserResponse)
-def create_browser_session(
-    request: LoginRequest,
-    response: Response,
-) -> UserResponse:
-    try:
-        result = auth.login(request.email, request.password.get_secret_value())
-    except PermissionError as exc:
-        raise HTTPException(
-            status_code=401,
-            detail=str(exc),
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
-
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=result["access_token"],
-        max_age=result["expires_in"],
-        httponly=True,
-        secure=auth.auth_cookie_secure(),
-        samesite="lax",
-        path=SESSION_COOKIE_PATH,
-    )
-    return UserResponse(**result["user"])
-
-
-def get_current_user(
-    request: Request,
-    credentials: Annotated[
-        HTTPAuthorizationCredentials | None,
-        Depends(bearer_scheme),
-    ],
-) -> dict[str, str]:
-    token = (
-        credentials.credentials
-        if credentials is not None
-        else request.cookies.get(SESSION_COOKIE_NAME)
-    )
-    if token is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Bearer token diperlukan.",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
         )
-    try:
-        return auth.get_active_session(token)
-    except PermissionError as exc:
+    _issue_session(response, email)
+    return _public_user(email)
+
+
+@app.post("/auth/session", response_model=dict[str, str])
+def login(credentials: LoginRequest, response: Response) -> dict[str, str]:
+    email = str(credentials.email).strip().lower()
+    stored_hash = get_password_hash(email)
+    candidate = credentials.password.get_secret_value()
+    if stored_hash is None or not hmac.compare_digest(
+        stored_hash,
+        hash_password(candidate, salt_and_digest=stored_hash.split(":", 1)[0]),
+    ):
         raise HTTPException(
-            status_code=401,
-            detail=str(exc),
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Email or password is incorrect.",
+            headers={"WWW-Authenticate": "Cookie"},
+        )
+    _issue_session(response, email)
+    return _public_user(email)
 
 
-@app.get("/auth/me", response_model=UserResponse)
-def current_user(
-    user: Annotated[dict[str, str], Depends(get_current_user)],
-) -> UserResponse:
-    return UserResponse(email=user["email"], role=user["role"])
+@app.get("/auth/me", response_model=dict[str, str])
+def current_user(request: Request) -> dict[str, str]:
+    email = _request_user(request)
+    if email is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No active session.",
+            headers={"WWW-Authenticate": "Cookie"},
+        )
+    return _public_user(email)
 
 
-@app.post("/auth/logout", status_code=204)
-def logout(
-    user: Annotated[dict[str, str], Depends(get_current_user)],
-    response: Response,
-) -> Response:
-    auth.revoke_session(user["jti"])
+@app.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request, response: Response) -> Response:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if token:
+        delete_session(hashlib.sha256(token.encode("utf-8")).hexdigest())
     response.delete_cookie(
         key=SESSION_COOKIE_NAME,
-        secure=auth.auth_cookie_secure(),
         httponly=True,
+        secure=COOKIE_SECURE,
         samesite="lax",
-        path=SESSION_COOKIE_PATH,
+        path="/",
     )
-    response.status_code = 204
+    response.status_code = status.HTTP_204_NO_CONTENT
     return response

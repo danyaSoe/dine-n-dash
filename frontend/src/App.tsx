@@ -9,7 +9,6 @@ import {
   type MealPlannerFormValues,
 } from './services/mealPlannerForm'
 import type {
-  AuthUser,
   Location,
   RecommendationRequest,
   RecommendationsResponse,
@@ -145,7 +144,6 @@ function getRecommendationError(error: unknown): {
 }
 
 interface MealPlannerScreenProps {
-  user: AuthUser
   isLoggingOut: boolean
   logoutError: string
   sessionError: string
@@ -154,7 +152,6 @@ interface MealPlannerScreenProps {
 }
 
 function MealPlannerScreen({
-  user,
   isLoggingOut,
   logoutError,
   sessionError,
@@ -177,6 +174,7 @@ function MealPlannerScreen({
     title: string
     message: string
   } | null>(null)
+  const [plannerStep, setPlannerStep] = useState<0 | 1 | 2>(0)
 
   useEffect(() => {
     let active = true
@@ -206,6 +204,13 @@ function MealPlannerScreen({
     }
   }, [])
 
+  useEffect(() => {
+    if (recommendationResponse) {
+      document.getElementById('results-title')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+      document.getElementById('results-title')?.focus({ preventScroll: true })
+    }
+  }, [recommendationResponse])
+
   async function reloadLocations() {
     setLocationsLoading(true)
     setLocationsError('')
@@ -224,6 +229,21 @@ function MealPlannerScreen({
   }
 
   const canPlan = !locationsLoading && !locationsError && locations.length > 0
+
+  function goToScheduleStep() {
+    const errors = validateMealPlannerForm(formValues, locations)
+    const routeErrors: MealPlannerFormErrors = {
+      origin: errors.origin,
+      destination: errors.destination,
+    }
+    setFieldErrors(routeErrors)
+    if (routeErrors.origin || routeErrors.destination) {
+      document.getElementById(routeErrors.origin ? 'origin' : 'destination')?.focus()
+      return
+    }
+    setPlannerStep(2)
+    window.setTimeout(() => document.getElementById('ready-time')?.focus(), 80)
+  }
 
   function updateField<Field extends keyof MealPlannerFormValues>(
     field: Field,
@@ -281,25 +301,24 @@ function MealPlannerScreen({
             </span>
             <span>dine<span className="brand-n">n</span>dash<span className="brand-period">.</span></span>
           </a>
-          <span className="header-motto">SEDIKIT JEDA. BANYAK TENAGA.</span>
           <div className="header-account">
             <p className="header-tagline">
               <UiIcon name="pin" /> ITB Ganesha
             </p>
-            <span className="header-email" title={user.email}>{user.email}</span>
             <button
               className="logout-button"
               type="button"
               disabled={isLoggingOut}
               onClick={onLogout}
             >
-              {isLoggingOut ? 'Keluar…' : 'Keluar'}
+              <UiIcon name="logout" />
+              <span>{isLoggingOut ? 'Keluar…' : 'Keluar'}</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="content-width page-content">
+      <main className={`content-width page-content${plannerStep === 0 ? ' is-welcome' : ' is-planning'}`}>
         {sessionError && (
           <div className="session-warning" role="status">
             <span>{sessionError}</span>
@@ -313,32 +332,32 @@ function MealPlannerScreen({
             {logoutError}
           </p>
         )}
-        <section className="page-intro" aria-labelledby="page-title">
+        {plannerStep === 0 && <section className="page-intro" aria-labelledby="page-title">
           <div className="intro-text">
-            <p className="eyebrow"><span className="intro-spark" aria-hidden="true">✳</span> BUAT KAMU YANG JADWALNYA PADAT.</p>
-            <h1 id="page-title">Laper?<br />Makan<br /><span>dulu.</span></h1>
-            <p className="intro-copy">
-              Jeda kelas boleh singkat.<br />Urusan makan, tetap sempat.
-            </p>
+            <h1 id="page-title">Makan di<br /><span>sela kelas.</span></h1>
           </div>
           <div className="hero-art" aria-hidden="true">
+            <svg className="campus-trail" viewBox="0 0 420 300" fill="none">
+              <path className="trail-base" d="M20 226C92 226 72 161 142 161s76 64 139 64 45-111 119-111" />
+              <path className="trail-dash" d="M20 226C92 226 72 161 142 161s76 64 139 64 45-111 119-111" />
+              <circle className="trail-start" cx="20" cy="226" r="9" />
+              <circle className="trail-end" cx="400" cy="114" r="9" />
+            </svg>
             <img className="lunch-buddy" src={lunchBuddy} alt="" />
-            <span className="hero-sticker">isi perut,<br />lanjut gas!</span>
           </div>
-          <p className="hero-footnote">KAMI HITUNG WAKTUNYA. KAMU TINGGAL MAKAN.</p>
-        </section>
+          <button className="welcome-cta" type="button" onClick={() => setPlannerStep(1)}>
+            Mulai cari <UiIcon name="arrow" />
+          </button>
+        </section>}
 
-        <section className="planner-card" aria-labelledby="planner-title">
+        {plannerStep > 0 && <section className="planner-card" aria-labelledby="planner-title">
           <div className="planner-heading">
             <div>
-              <p className="eyebrow">SEBELUM LANJUT NGAMPUS</p>
-              <h2 id="planner-title">Atur jeda makanmu.</h2>
+              <p className="eyebrow">LANGKAH 0{plannerStep} <span className="step-count">/ 02</span></p>
+              <h2 id="planner-title">{plannerStep === 1 ? 'Rute perjalanan' : 'Jadwal dan cara makan'}</h2>
             </div>
           </div>
-          <p className="planner-description">
-            Cari tempat makan yang pas di sela jadwalmu.
-            Waktu di bawah ini contoh, tinggal sesuaikan.
-          </p>
+          <div className="step-progress" aria-label={`Langkah ${plannerStep} dari 2`}><span className={plannerStep >= 1 ? 'active' : ''} /><span className={plannerStep >= 2 ? 'active' : ''} /></div>
 
           {locationsLoading && (
             <p className="location-status" role="status" aria-live="polite">
@@ -385,14 +404,13 @@ function MealPlannerScreen({
                 Informasi rencana makan
               </legend>
 
-              <div className="form-section">
+              {plannerStep === 1 && <div className="form-section step-panel" key="route">
                 <div className="form-section-heading">
                   <span className="section-index" aria-hidden="true">
                     <UiIcon name="pin" />
                   </span>
                   <div>
-                    <h3>Rutenya ke mana?</h3>
-                    <p>Pilih titik awal dan gedung kelas tujuan.</p>
+                    <h3>Gedung kampus</h3>
                   </div>
                 </div>
 
@@ -467,16 +485,15 @@ function MealPlannerScreen({
                     </a>
                   </p>
                 )}
-              </div>
+              </div>}
 
-              <div className="form-section">
+              {plannerStep === 2 && <div className="step-panel" key="schedule"><div className="form-section">
                 <div className="form-section-heading">
                   <span className="section-index" aria-hidden="true">
                     <UiIcon name="clock" />
                   </span>
                   <div>
-                    <h3>Punya waktu berapa?</h3>
-                    <p>Gunakan waktu lokal untuk rencana hari ini.</p>
+                    <h3>Jadwal</h3>
                   </div>
                 </div>
 
@@ -570,8 +587,7 @@ function MealPlannerScreen({
                     <UiIcon name="meal" />
                   </span>
                   <div>
-                    <h3>Makan di sini atau dibungkus?</h3>
-                    <p>Pilih cara makan yang sesuai dengan jedamu.</p>
+                    <h3>Cara makan</h3>
                   </div>
                 </div>
 
@@ -589,7 +605,6 @@ function MealPlannerScreen({
                     <span className="radio-indicator" aria-hidden="true" />
                     <span>
                       <strong><UiIcon name="meal" /> Makan di tempat</strong>
-                      <small>Tambahkan durasi untuk makan di lokasi.</small>
                     </span>
                   </label>
                   <label
@@ -605,7 +620,6 @@ function MealPlannerScreen({
                     <span className="radio-indicator" aria-hidden="true" />
                     <span>
                       <strong><UiIcon name="bag" /> Bawa pulang</strong>
-                      <small>Tanpa durasi makan di tempat.</small>
                     </span>
                   </label>
                 </div>
@@ -646,55 +660,44 @@ function MealPlannerScreen({
                     )}
                   </div>
                 )}
-              </div>
+              </div></div>}
             </fieldset>
 
-            <div className="form-footer">
-              <p className="submit-hint"><UiIcon name="clock" /> Jalan, tunggu, makan. Semua ikut dihitung.</p>
-              <button
-                className="submit-button"
-                type="submit"
-                disabled={!canPlan || isSubmitting}
-              >
-                <UiIcon name="search" />
-                {isSubmitting ? 'Mencari rekomendasi…' : 'Cari tempat makan'}
-              </button>
+            <div className="form-footer wizard-footer">
+              <button className="back-button" type="button" onClick={() => plannerStep === 1 ? setPlannerStep(0) : setPlannerStep(1)} disabled={isSubmitting}>← <span>{plannerStep === 1 ? 'Kembali' : 'Ubah rute'}</span></button>
+              {plannerStep === 1 ? <button className="submit-button" type="button" onClick={goToScheduleStep} disabled={!canPlan || isSubmitting}>Lanjut <span aria-hidden="true">→</span></button> : <button className="submit-button" type="submit" disabled={!canPlan || isSubmitting}><UiIcon name="search" />{isSubmitting ? 'Mencari…' : 'Lihat rekomendasi'}</button>}
             </div>
           </form>
-        </section>
+        </section>}
 
-        <aside className="sample-notice" aria-label="Informasi data">
+        {plannerStep > 0 && <aside className="sample-notice" aria-label="Informasi data">
           <span className="notice-mark" aria-hidden="true">
             i
           </span>
-          <p>
-            Pilihan gedung dan tempat makan berasal dari OpenStreetMap.
-            Perjalanan memakai estimasi jarak garis lurus; jam buka dan
-            dukungan cara makan belum terverifikasi.
-          </p>
-        </aside>
+          <p>Data tempat dari OpenStreetMap. Jarak dan waktu tempuh adalah estimasi; jam buka belum terverifikasi.</p>
+        </aside>}
 
-        {isSubmitting && (
+        {plannerStep > 0 && isSubmitting && (
           <p className="search-status" role="status" aria-live="polite">
             <span className="loading-dot" aria-hidden="true" />
             Menghitung pilihan yang sesuai dengan jadwalmu…
           </p>
         )}
 
-        {recommendationError && (
+        {plannerStep > 0 && recommendationError && (
           <section className="api-error" role="alert">
             <h2>{recommendationError.title}</h2>
             <p>{recommendationError.message}</p>
           </section>
         )}
 
-        {recommendationResponse && submittedRequest && (
+        {plannerStep > 0 && recommendationResponse && submittedRequest && (
           <RecommendationResults
             response={recommendationResponse}
             request={submittedRequest}
           />
         )}
-        <footer className="page-footer"><span>Dine-N-Dash</span><p>Jeda singkat. Makan nikmat.</p></footer>
+        {plannerStep > 0 && <footer className="page-footer"><span>Dine-N-Dash</span><p>Jeda singkat. Makan nikmat.</p></footer>}
       </main>
     </div>
   )
@@ -777,7 +780,6 @@ function AuthenticatedApp() {
 
   return (
     <MealPlannerScreen
-      user={user}
       isLoggingOut={isLoggingOut}
       logoutError={logoutError}
       sessionError={sessionError}

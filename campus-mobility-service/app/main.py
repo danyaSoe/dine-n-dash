@@ -24,7 +24,7 @@ from app.schemas import (
     RouteEstimateResponse,
 )
 
-app = FastAPI(title="Campus Mobility Service")
+app = FastAPI(root_path="/api/mobility", title="Campus Mobility Service")
 WALKING_SPEED_KMH = 4.5
 EARTH_RADIUS_KM = 6371.0088
 

@@ -41,8 +41,7 @@ function RecommendationResults({
     <section className="results-section" aria-labelledby="results-title">
       <div className="results-heading">
         <div>
-          <p className="eyebrow">Rencana makanmu</p>
-          <h2 id="results-title">Hasil rekomendasi</h2>
+          <h2 id="results-title" tabIndex={-1}>Rekomendasi tempat makan</h2>
         </div>
         {hasRecommendations && (
           <span className="result-count">
@@ -82,14 +81,14 @@ function RecommendationResults({
       </section>
 
       {response.estimation_notes && response.estimation_notes.length > 0 && (
-        <aside className="recommendation-estimate-notes" role="note">
-          <h3>Catatan estimasi OpenStreetMap</h3>
-          <ul>
+        <details className="recommendation-estimate-notes">
+          <summary>Bagaimana estimasi ini dihitung?</summary>
+          <ul role="note">
             {response.estimation_notes.map((note) => (
               <li key={note}>{note}</li>
             ))}
           </ul>
-        </aside>
+        </details>
       )}
 
       {response.data_source === 'openstreetmap' && response.attribution && (
@@ -141,7 +140,7 @@ function RecommendationResults({
               </div>
 
               <div className="departure-deadline">
-                <span>Paling lambat berangkat dari tempat makan</span>
+                <span>Berangkat lagi sebelum</span>
                 <strong>{recommendation.departure_deadline}</strong>
               </div>
 
@@ -178,11 +177,14 @@ function RecommendationResults({
               )}
 
               {recommendation.data_source === 'openstreetmap' && (
-                <ExternalInformation
-                  location={getRestaurantLocation(recommendation)}
-                  heading={`Keselamatan dan parkir · ${recommendation.restaurant_name}`}
-                  description="Informasi pendukung berdasarkan koordinat tempat makan ini."
-                />
+                <details className="external-disclosure">
+                  <summary>Info area &amp; parkir</summary>
+                  <ExternalInformation
+                    location={getRestaurantLocation(recommendation)}
+                    heading={`Keselamatan dan parkir · ${recommendation.restaurant_name}`}
+                    description="Informasi pendukung berdasarkan koordinat tempat makan ini."
+                  />
+                </details>
               )}
             </article>
           ))}

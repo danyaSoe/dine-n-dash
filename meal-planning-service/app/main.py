@@ -4,7 +4,7 @@ from app.clients.errors import DependencyRequestError
 from app.schemas import RecommendationRequest, RecommendationsResponse
 from app.services.planner import create_recommendations
 
-app = FastAPI(title="Meal Planning Service")
+app = FastAPI(root_path="/api/meal-planning", title="Meal Planning Service")
 
 
 @app.get("/health")
