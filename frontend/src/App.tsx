@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import RecommendationResults from './components/RecommendationResults'
+import { PersonalPlacesProvider, PersonalPlacesPage, ProfilePage } from './components/PersonalPlaces'
 import { ApiError, getLocations, getRecommendations } from './services/api'
 import {
   buildRecommendationRequest,
@@ -20,6 +21,8 @@ import LoginScreen from './components/LoginScreen'
 import RegisterScreen from './components/RegisterScreen'
 import { AuthProvider } from './auth/AuthContext'
 import { useAuth } from './auth/useAuth'
+import AppNavigation from './components/AppNavigation'
+import type { AppView } from './components/AppNavigation'
 import './App.css'
 
 const initialFormValues: MealPlannerFormValues = {
@@ -174,7 +177,12 @@ function MealPlannerScreen({
     title: string
     message: string
   } | null>(null)
-  const [plannerStep, setPlannerStep] = useState<0 | 1 | 2>(0)
+  const [view, setView] = useState<AppView>('home')
+  function navigateTo(next: AppView) {
+    setView(next)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+  const [plannerStep, setPlannerStep] = useState<1 | 2>(1)
 
   useEffect(() => {
     let active = true
@@ -302,30 +310,20 @@ function MealPlannerScreen({
     <div className="app-page">
       <header className="site-header">
         <div className="content-width header-content">
-          <a className="brand" href="/" aria-label="Dine-N-Dash, halaman utama">
+          <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigateTo('home') }} aria-label="Dine-N-Dash, halaman utama">
             <span className="brand-mark" aria-hidden="true">
               <UiIcon name="meal" />
             </span>
             <span>dine<span className="brand-n">n</span>dash<span className="brand-period">.</span></span>
           </a>
           <div className="header-account">
-            <p className="header-tagline">
-              <UiIcon name="pin" /> ITB Ganesha
-            </p>
-            <button
-              className="logout-button"
-              type="button"
-              disabled={isLoggingOut}
-              onClick={onLogout}
-            >
-              <UiIcon name="logout" />
-              <span>{isLoggingOut ? 'Keluar…' : 'Keluar'}</span>
-            </button>
+            <p className="header-tagline"><UiIcon name="pin" /> ITB Ganesha</p>
+            <AppNavigation view={view} onNavigate={navigateTo} />
           </div>
         </div>
       </header>
 
-      <main className={`content-width page-content${plannerStep === 0 ? ' is-welcome' : ' is-planning'}`}>
+      <main hidden={view !== 'home'} className="content-width page-content is-planning">
         {sessionError && (
           <div className="session-warning" role="status">
             <span>{sessionError}</span>
@@ -339,22 +337,9 @@ function MealPlannerScreen({
             {logoutError}
           </p>
         )}
-        {plannerStep === 0 && <section className="page-intro" aria-labelledby="page-title">
-          <div className="intro-text">
-            <h1 id="page-title">Makan di<br /><span>sela kelas.</span></h1>
-          </div>
-          <div className="hero-art" aria-hidden="true">
-            <svg className="campus-trail" viewBox="0 0 420 300" fill="none">
-              <path className="trail-base" d="M20 226C92 226 72 161 142 161s76 64 139 64 45-111 119-111" />
-              <path className="trail-dash" d="M20 226C92 226 72 161 142 161s76 64 139 64 45-111 119-111" />
-              <circle className="trail-start" cx="20" cy="226" r="9" />
-              <circle className="trail-end" cx="400" cy="114" r="9" />
-            </svg>
-            <img className="lunch-buddy" src={lunchBuddy} alt="" />
-          </div>
-          <button className="welcome-cta" type="button" onClick={() => setPlannerStep(1)}>
-            Mulai cari <UiIcon name="arrow" />
-          </button>
+        {plannerStep === 1 && <section className="home-welcome" aria-labelledby="home-title">
+          <div><p>ITB Ganesha</p><h1 id="home-title">Mau makan di mana?</h1></div>
+          <img src={lunchBuddy} alt="" aria-hidden="true" />
         </section>}
 
         {plannerStep > 0 && <section className="planner-card" aria-labelledby="planner-title">
@@ -671,7 +656,7 @@ function MealPlannerScreen({
             </fieldset>
 
             <div className="form-footer wizard-footer">
-              <button className="back-button" type="button" onClick={() => plannerStep === 1 ? setPlannerStep(0) : setPlannerStep(1)} disabled={isSubmitting}>← <span>{plannerStep === 1 ? 'Kembali' : 'Ubah rute'}</span></button>
+              {plannerStep === 2 && <button className="back-button" type="button" onClick={() => setPlannerStep(1)} disabled={isSubmitting}>← Ubah rute</button>}
               {plannerStep === 1 ? <button className="submit-button" key="next-step" type="button" onClick={(event) => { event.preventDefault(); goToScheduleStep() }} disabled={!canPlan || isSubmitting}>Lanjut <span aria-hidden="true">→</span></button> : <button className="submit-button" key="calculate" type="submit" disabled={!canPlan || isSubmitting}><UiIcon name="search" />{isSubmitting ? 'Mencari…' : 'Lihat rekomendasi'}</button>}
             </div>
           </form>
@@ -706,6 +691,9 @@ function MealPlannerScreen({
         )}
         {plannerStep > 0 && <footer className="page-footer"><span>Dine-N-Dash</span><p>Jeda singkat. Makan nikmat.</p></footer>}
       </main>
+      {view === 'places' && <main className="content-width page-content is-planning"><PersonalPlacesPage onBack={() => navigateTo('home')} /></main>}
+      {view === 'profile' && <main className="content-width page-content is-planning"><ProfilePage onLogout={onLogout} isLoggingOut={isLoggingOut} logoutError={logoutError} /></main>}
+      <AppNavigation view={view} onNavigate={navigateTo} mobile />
     </div>
   )
 }
@@ -786,13 +774,13 @@ function AuthenticatedApp() {
   }
 
   return (
-    <MealPlannerScreen
+    <PersonalPlacesProvider><MealPlannerScreen
       isLoggingOut={isLoggingOut}
       logoutError={logoutError}
       sessionError={sessionError}
       onLogout={() => void handleLogout()}
       onRetrySession={() => void retrySession()}
-    />
+    /></PersonalPlacesProvider>
   )
 }
 

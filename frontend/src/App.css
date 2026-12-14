@@ -416,3 +416,85 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+/* Personal collections share the existing visual language. */
+[hidden] { display: none !important; }
+.personal-page h1 { margin: 0; font: 600 2.5rem/1.15 var(--display); letter-spacing: -.03em; }
+.personal-page > .eyebrow { margin-top: 1.5rem; }
+.personal-place-name { margin: 0; font-size: 1.4rem; line-height: 1.35; overflow-wrap: break-word; }
+.place-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.5rem 0; }
+.place-filters button, .place-action { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: .4rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .65rem; background: transparent; color: var(--ink); font: inherit; font-size: .875rem; cursor: pointer; transition: transform 280ms var(--spring), background 180ms; }
+.place-filters button[aria-pressed="true"], .place-action.is-selected { background: var(--green-soft); border-color: #9eaf98; color: var(--green); }
+.place-action:disabled { opacity: .5; cursor: wait; }
+.place-actions { width: 100%; }
+.place-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.place-action .ui-icon { width: 1rem; height: 1rem; }
+.saved-review { margin-top: .75rem; padding: .85rem; background: var(--paper); border-radius: .6rem; }
+.saved-review strong { font-size: .9rem; }
+.saved-review p { margin: .4rem 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.saved-review span, .review-editor > p, .place-notice { color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.review-editor { display: grid; gap: .75rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.review-editor label { display: grid; gap: .4rem; font-size: .9rem; }
+.review-editor textarea, .review-editor select { width: 100%; padding: .7rem; border: 1px solid #bfc8bb; border-radius: .6rem; background: var(--white); color: var(--ink); font: inherit; font-size: 1rem; }
+.review-editor textarea { resize: vertical; }
+.review-editor select { max-width: 10rem; }
+.review-editor > p { margin: 0; }
+@media (hover: hover) and (pointer: fine) { .place-action:hover:not(:disabled), .place-filters button:hover { transform: translateY(-2px); } }
+.place-action:active:not(:disabled), .place-filters button:active { transform: scale(.96); }
+@media (max-width: 560px) { .header-account { flex-wrap: wrap; justify-content: flex-end; } .header-account .header-tagline { display: none; } }
+@media (prefers-reduced-motion: reduce) { .place-action, .place-filters button { transition: none; transform: none !important; } }
+
+/* Consistent desktop disclosure and mobile bottom navigation. */
+.desktop-navigation { position: relative; }
+.nav-toggle { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid var(--line); border-radius: .7rem; background: var(--white); color: var(--ink); cursor: pointer; }
+.nav-toggle .ui-icon { width: 24px; height: 24px; }
+.desktop-nav-links { position: absolute; top: calc(100% + .6rem); right: 0; z-index: 20; width: 13rem; padding: .45rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--white); box-shadow: 0 8px 24px #173f3014; animation: arrive 180ms var(--ease); }
+.desktop-nav-links button { display: flex; width: 100%; min-height: 48px; align-items: center; gap: .75rem; padding: .65rem .8rem; border: 0; border-radius: .5rem; background: transparent; color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+.desktop-nav-links button:hover, .desktop-nav-links button[aria-current="page"] { background: var(--green-soft); color: var(--green); }
+.mobile-navigation { display: none; }
+.profile-page h1 { margin: 0; font: 600 2.5rem/1.15 var(--display); letter-spacing: -.03em; }
+.profile-identity { display: flex; align-items: center; gap: 1rem; margin: 2rem 0 1rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+.profile-avatar { display: grid; width: 64px; height: 64px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--green-soft); color: var(--green); }
+.profile-avatar .ui-icon { width: 30px; height: 30px; }
+.profile-label { font-size: .85rem; color: var(--muted); }
+.profile-identity p { margin: .25rem 0 0; overflow-wrap: anywhere; font-size: 1.1rem; }
+.profile-identity > div { min-width: 0; }
+.profile-logout { margin-top: 2rem; }
+.favorite-heart { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: #65736a; }
+.favorite-heart .ui-icon { width: 24px; height: 24px; fill: transparent; stroke: currentColor; stroke-width: 1.5; }
+.favorite-heart.is-favorite { color: #c74443; background: #fce9e3; }
+.favorite-heart.is-favorite .ui-icon { fill: currentColor; stroke: none; }
+.favorite-heart:active:not(:disabled) { transform: scale(.9); }
+.star-rating { margin: 0; padding: 0; border: 0; }
+.star-rating legend { margin-bottom: .4rem; font-size: .9rem; }
+.star-rating-options { display: flex; flex-wrap: wrap; gap: .1rem; }
+.star-choice { position: relative; display: grid !important; width: 44px; height: 44px; place-items: center; cursor: pointer; }
+.star-choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.star-choice:focus-within { outline: 2px solid var(--green); outline-offset: 1px; border-radius: .3rem; }
+.star-choice:has(input:disabled) { opacity: .5; cursor: wait; }
+.star-icon { display: block; width: 30px; height: 30px; fill: transparent; stroke: #857950; stroke-width: 1.5; transition: transform 240ms var(--spring), fill 140ms; }
+.star-icon.is-filled { fill: var(--yellow); stroke: #967422; }
+.star-choice:active .star-icon { transform: scale(.85); }
+.saved-stars { display: inline-flex; gap: .15rem; }
+.saved-stars .star-icon { width: 20px; height: 20px; }
+.clear-rating { padding: .3rem 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .8rem; text-decoration: underline; cursor: pointer; }
+@media (max-width: 700px) {
+  .desktop-navigation { display: none; }
+  .app-page:has(.mobile-navigation) { padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+  .mobile-navigation { position: fixed; z-index: 30; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: .4rem .8rem calc(.4rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--paper); }
+  .mobile-navigation button { display: flex; min-height: 56px; align-items: center; justify-content: center; flex-direction: column; gap: .25rem; border: 0; border-radius: .75rem; background: transparent; color: var(--muted); font: inherit; font-size: .75rem; cursor: pointer; }
+  .mobile-navigation button .ui-icon { width: 22px; height: 22px; }
+  .mobile-navigation button[aria-current="page"] { color: var(--green); background: var(--green-soft); font-weight: 600; }
+  .mobile-navigation button:active { transform: scale(.96); }
+}
+@media (prefers-reduced-motion: reduce) { .star-icon, .favorite-heart, .mobile-navigation button { transition: none; transform: none !important; } }
+
+.home-welcome { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 1.5rem; min-height: 8rem; }
+.home-welcome > div { min-width: 0; }
+.home-welcome p { margin: 0 0 .4rem; color: var(--muted); font-size: .875rem; }
+.home-welcome h1 { margin: 0; font: 600 clamp(1.8rem,4vw,2.75rem)/1.15 var(--display); letter-spacing: -.035em; }
+.home-welcome img { width: 9rem; height: 8rem; object-fit: contain; flex: 0 0 auto; }
+.wizard-footer > .submit-button:only-child { margin-left: auto; }
+.personal-page > h1 { margin-top: 1rem; }
+.no-results .retry-button { margin-top: 1rem; }
+@media (max-width: 560px) { .home-welcome { min-height: 6rem; margin-bottom: 1rem; gap: .5rem; } .home-welcome img { width: 6rem; height: 6rem; } .home-welcome h1 { font-size: 1.85rem; } }

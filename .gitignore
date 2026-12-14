@@ -11,3 +11,14 @@ user-service/data/
 .vscode/
 .DS_Store
 /Dine_N_Dash_Copilot_Project_Brief.md
+
+node_modules/
+.env.*
+!.env.example
+!frontend/.env.example
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.pem
+*.key
+*.pfx

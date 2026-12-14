@@ -1,0 +1,9 @@
+# Apply with the root compose file, from the repository root.
+# Match the physical volume used by the previous personal-feature installation.
+services:
+  user-service:
+    environment:
+      AUTH_COOKIE_SECURE: "true"
+volumes:
+  user-data:
+    name: dine-n-dash-final-auth-data

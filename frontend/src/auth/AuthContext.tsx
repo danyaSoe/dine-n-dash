@@ -86,23 +86,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, [])
 
-  useEffect(() => {
-    if (!user) {
-      return
-    }
-
-    const checkSession = () => {
-      void refreshSession()
-    }
-    const interval = window.setInterval(checkSession, 30_000)
-    window.addEventListener('focus', checkSession)
-
-    return () => {
-      window.clearInterval(interval)
-      window.removeEventListener('focus', checkSession)
-    }
-  }, [refreshSession, user])
-
   const login = useCallback(async (credentials: LoginCredentials) => {
     setUser(await createBrowserSession(credentials))
     setSessionError('')

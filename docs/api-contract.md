@@ -133,3 +133,25 @@ Set `AUTH_COOKIE_SECURE=true` when the app is accessed over HTTPS. For a local H
 - JamHijau/ParkirIn failures are reported separately and should not prevent recommendations.
 
 Relevant environment variables include `GATEWAY_PORT` (8085), `FOOD_DISCOVERY_TIMEOUT_SECONDS` (65), `OVERPASS_TIMEOUT_SECONDS` (30), `OVERPASS_BASE_URL`, `OVERPASS_BASE_URLS`, `AUTH_COOKIE_SECURE` (false by default), and `SESSION_TTL_SECONDS` (604800). The root `.env.example` documents the full configuration.
+
+
+## Personal places (authenticated)
+
+- `GET /api/users/auth/places`: daftar tempat pribadi akun saat ini, `[]` untuk akun tanpa koleksi.
+- `PUT /api/users/auth/places`: membuat/memperbarui catatan restoran milik akun dari sesi cookie.
+- Tanpa sesi aktif: 401. Input tidak valid: 422.
+
+```json
+{
+  "restaurant_id": "node/123",
+  "restaurant_name": "Contoh tempat",
+  "favorite": true,
+  "visited": true,
+  "rating": 4,
+  "review": "Catatan pribadi saya."
+}
+```
+
+ID dan nama wajib (maksimal 200 karakter). Rating berupa integer 1–5 atau null; review maksimal 1000 karakter. Favorite dan visited dapat diubah terpisah oleh UI, tetapi endpoint menerima satu record lengkap. Catatan dengan favorite=false, visited=false, rating=null dan review kosong dihapus. Ulasan hanya untuk pemilik akun; tidak ada agregasi rating publik. Klien tidak memilih email pemilik melalui request body.
+
+Frontend memeriksa sesi ketika dibuka. Polling 30 detik dan window-focus recheck telah dihapus. Hal ini tidak menonaktifkan masa berlaku atau validasi sesi pada backend.

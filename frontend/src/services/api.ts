@@ -193,3 +193,25 @@ export function getParkingAvailability(
     { signal },
   )
 }
+
+
+export interface PersonalPlace {
+  restaurant_id: string
+  restaurant_name: string
+  favorite: boolean
+  visited: boolean
+  rating: number | null
+  review: string
+}
+
+export function getPersonalPlaces(): Promise<PersonalPlace[]> {
+  return requestJson('/api/users/auth/places', { credentials: 'same-origin' })
+}
+
+export function putPersonalPlace(value: PersonalPlace): Promise<PersonalPlace> {
+  return requestJson('/api/users/auth/places', {
+    method: 'PUT', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(value),
+  })
+}

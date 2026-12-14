@@ -5,6 +5,7 @@ import type {
   RecommendationsResponse,
 } from '../types/api'
 import ExternalInformation from './ExternalInformation'
+import { PlaceActions } from './PersonalPlaces'
 
 interface RecommendationResultsProps {
   response: RecommendationsResponse
@@ -139,6 +140,7 @@ function RecommendationResults({
                 </div>
               </div>
 
+              <PlaceActions place={recommendation} />
               <div className="departure-deadline">
                 <span>Berangkat lagi sebelum</span>
                 <strong>{recommendation.departure_deadline}</strong>
