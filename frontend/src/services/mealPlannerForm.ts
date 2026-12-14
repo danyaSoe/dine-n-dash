@@ -3,6 +3,7 @@ import type { Location, RecommendationRequest } from '../types/api'
 export interface MealPlannerFormValues {
   origin: string
   destination: string
+  plan_date: string
   ready_time: string
   class_start: string
   buffer_minutes: string
@@ -16,6 +17,38 @@ export type MealPlannerFormErrors = Partial<
 
 const isValidTime = (value: string): boolean =>
   /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+
+const isValidDate = (value: string): boolean => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return false
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+  const daysInMonth = [
+    31,
+    leapYear ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ]
+
+  return (
+    year >= 1 &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= daysInMonth[month - 1]
+  )
+}
 
 const isNonNegativeInteger = (value: string): boolean =>
   /^\d+$/.test(value)
@@ -58,6 +91,10 @@ export function validateMealPlannerForm(
     errors.destination = 'Pilih lokasi dari daftar yang tersedia.'
   } else if (!hasValidCoordinates(locationsById.get(values.destination))) {
     errors.destination = 'Koordinat gedung kelas belum tersedia.'
+  }
+
+  if (!isValidDate(values.plan_date)) {
+    errors.plan_date = 'Pilih tanggal rencana makan yang valid.'
   }
 
   if (!isValidTime(values.ready_time)) {

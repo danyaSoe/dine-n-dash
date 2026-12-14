@@ -25,9 +25,21 @@ import AppNavigation from './components/AppNavigation'
 import type { AppView } from './components/AppNavigation'
 import './App.css'
 
+function getTodayInJakarta(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const values = new Map(parts.map(({ type, value }) => [type, value]))
+  return `${values.get('year')}-${values.get('month')}-${values.get('day')}`
+}
+
 const initialFormValues: MealPlannerFormValues = {
   origin: '',
   destination: '',
+  plan_date: getTodayInJakarta(),
   ready_time: '',
   class_start: '',
   buffer_minutes: '',
@@ -38,6 +50,7 @@ const initialFormValues: MealPlannerFormValues = {
 const formFieldOrder = [
   'origin',
   'destination',
+  'plan_date',
   'ready_time',
   'class_start',
   'buffer_minutes',
@@ -47,6 +60,7 @@ const formFieldOrder = [
 const fieldInputIds: Record<(typeof formFieldOrder)[number], string> = {
   origin: 'origin',
   destination: 'destination',
+  plan_date: 'plan-date',
   ready_time: 'ready-time',
   class_start: 'class-start',
   buffer_minutes: 'buffer-minutes',
@@ -173,6 +187,7 @@ function MealPlannerScreen({
     useState<RecommendationsResponse | null>(null)
   const [submittedRequest, setSubmittedRequest] =
     useState<RecommendationRequest | null>(null)
+  const [submittedPlanDate, setSubmittedPlanDate] = useState<string | null>(null)
   const [recommendationError, setRecommendationError] = useState<{
     title: string
     message: string
@@ -261,6 +276,7 @@ function MealPlannerScreen({
     setFieldErrors((current) => ({ ...current, [field]: undefined }))
     setRecommendationResponse(null)
     setSubmittedRequest(null)
+    setSubmittedPlanDate(null)
     setRecommendationError(null)
   }
 
@@ -278,6 +294,7 @@ function MealPlannerScreen({
     setFieldErrors(errors)
     setRecommendationResponse(null)
     setSubmittedRequest(null)
+    setSubmittedPlanDate(null)
     setRecommendationError(null)
 
     if (Object.keys(errors).length > 0) {
@@ -294,6 +311,7 @@ function MealPlannerScreen({
     try {
       const response = await getRecommendations(request)
       setSubmittedRequest(request)
+      setSubmittedPlanDate(formValues.plan_date)
       setRecommendationResponse(response)
     } catch (error: unknown) {
       setRecommendationError(getRecommendationError(error))
@@ -491,6 +509,33 @@ function MealPlannerScreen({
 
                 <div className="field-grid field-grid-three">
                   <div className="form-field">
+                    <label htmlFor="plan-date">Tanggal rencana makan</label>
+                    <input
+                      id="plan-date"
+                      type="date"
+                      required
+                      value={formValues.plan_date}
+                      aria-invalid={Boolean(fieldError('plan_date'))}
+                      aria-describedby={
+                        fieldError('plan_date')
+                          ? 'plan-date-error'
+                          : 'plan-date-hint'
+                      }
+                      onChange={(event) =>
+                        updateField('plan_date', event.target.value)
+                      }
+                    />
+                    <p className="field-hint" id="plan-date-hint">
+                      Dipakai untuk event kalender; tanggal tidak mengubah perhitungan rekomendasi.
+                    </p>
+                    {fieldError('plan_date') && (
+                      <p className="field-error" id="plan-date-error">
+                        {fieldError('plan_date')}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="form-field">
                     <label htmlFor="ready-time">Waktu siap berangkat</label>
                     <input
                       id="ready-time"
@@ -683,10 +728,14 @@ function MealPlannerScreen({
           </section>
         )}
 
-        {plannerStep > 0 && recommendationResponse && submittedRequest && (
+        {plannerStep > 0 &&
+          recommendationResponse &&
+          submittedRequest &&
+          submittedPlanDate && (
           <RecommendationResults
             response={recommendationResponse}
             request={submittedRequest}
+            planDate={submittedPlanDate}
           />
         )}
         {plannerStep > 0 && <footer className="page-footer"><span>Dine-N-Dash</span><p>Jeda singkat. Makan nikmat.</p></footer>}

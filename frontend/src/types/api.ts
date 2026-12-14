@@ -138,8 +138,8 @@ export interface Recommendation {
   restaurant_id: string
   restaurant_name: string
   data_source?: 'sample' | 'openstreetmap'
-  latitude?: number
-  longitude?: number
+  latitude?: number | null
+  longitude?: number | null
   opening_hours?: string | null
   operational_data_status?: 'verified' | 'unverified'
   travel_to_restaurant_minutes: number

@@ -4,12 +4,14 @@ import type {
   RecommendationRequest,
   RecommendationsResponse,
 } from '../types/api'
+import CalendarActions from './CalendarActions'
 import ExternalInformation from './ExternalInformation'
 import { PlaceActions } from './PersonalPlaces'
 
 interface RecommendationResultsProps {
   response: RecommendationsResponse
   request: RecommendationRequest
+  planDate: string
 }
 
 function getRestaurantLocation(
@@ -34,6 +36,7 @@ function getRestaurantLocation(
 function RecommendationResults({
   response,
   request,
+  planDate,
 }: RecommendationResultsProps) {
   const hasRecommendations =
     response.success && response.recommendations.length > 0
@@ -188,6 +191,12 @@ function RecommendationResults({
                   />
                 </details>
               )}
+
+              <CalendarActions
+                request={request}
+                recommendation={recommendation}
+                planDate={planDate}
+              />
             </article>
           ))}
         </div>

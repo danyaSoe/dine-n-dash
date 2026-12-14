@@ -25,6 +25,7 @@ const locations: Location[] = [
 const validValues: MealPlannerFormValues = {
   origin: 'way/119419735',
   destination: 'way/119422837',
+  plan_date: '2026-12-14',
   ready_time: '11:40',
   class_start: '12:30',
   buffer_minutes: '5',
@@ -115,6 +116,20 @@ describe('meal planner form', () => {
 
     expect(errors.origin).toBe(
       'Koordinat lokasi keberangkatan belum tersedia.',
+    )
+  })
+
+  it('requires a valid calendar planning date without adding it to the API payload', () => {
+    const invalidErrors = validateMealPlannerForm(
+      { ...validValues, plan_date: '2026-02-30' },
+      locations,
+    )
+
+    expect(invalidErrors.plan_date).toBe(
+      'Pilih tanggal rencana makan yang valid.',
+    )
+    expect(buildRecommendationRequest(validValues, locations)).not.toHaveProperty(
+      'plan_date',
     )
   })
 })

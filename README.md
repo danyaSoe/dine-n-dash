@@ -13,6 +13,7 @@ Aplikasi web untuk memilih tempat makan di sela kelas ITB Ganesha. Frontend mema
 - Halaman Tempatku dengan filter; Profil menampilkan email dan logout.
 - Menu hamburger desktop dan navigasi bawah pada HP. Font Outfit, Google Material Icons, dan animasi yang mendukung reduced motion.
 - Manifest dan metadata iOS untuk Add to Home Screen. Tidak ada service worker atau dukungan offline.
+- Setiap rekomendasi dapat dibuka sebagai draft Google Calendar atau diunduh sebagai file iCalendar (`.ics`).
 
 ## Batas data
 
@@ -50,6 +51,19 @@ Endpoint personal: `GET /api/users/auth/places` dan `PUT /api/users/auth/places`
 Akun, sesi, dan tempat pribadi disimpan pada SQLite di `/data/users.sqlite3`. Password memakai scrypt dengan salt; token sesi disimpan sebagai hash. TTL default 7 hari. Frontend memeriksa sesi pada pembukaan aplikasi dan saat pengguna meminta pemeriksaan ulang; polling 30 detik dan pemeriksaan saat window focus telah dihapus. Backend tetap menolak sesi tidak valid pada endpoint personal dengan HTTP 401.
 
 Login pada UI belum melindungi endpoint rekomendasi. API key per kelompok, otorisasi seluruh endpoint, dan rate limiting belum diterapkan pada gateway repo ini. Jangan mengklaimnya sudah aktif.
+
+## Add to Calendar
+
+Setiap kartu rekomendasi menyediakan dua pilihan:
+
+- **Add to Google Calendar** membuka halaman Google Calendar dengan judul, waktu, lokasi, dan deskripsi yang sudah diisi. Pengguna tetap meninjau dan menyimpan event sendiri; aplikasi tidak memakai OAuth/API Google dan tidak mengklaim event sudah tersimpan.
+- **Download Calendar (.ics)** mengunduh file iCalendar RFC 5545 yang dapat dibuka aplikasi kalender yang mendukung format tersebut.
+
+Tanggal diambil dari kolom **Tanggal rencana makan** pada form (default tanggal hari ini di zona `Asia/Jakarta` dan dapat diubah). Tanggal ini hanya untuk ekspor kalender, tidak dikirim ke backend, dan tidak mengubah ranking atau perhitungan rekomendasi. Waktu mulai event adalah waktu siap berangkat. Waktu selesai adalah estimasi tiba di gedung kelas, diturunkan dari waktu mulai kelas, buffer, dan `remaining_minutes` hasil backend. Estimasi tiba di restoran menggunakan durasi perjalanan ke restoran dari response. Durasi perjalanan, waktu tunggu, durasi makan, batas keberangkatan, dan detail rute juga disertakan.
+
+Response rekomendasi tidak memiliki field alamat restoran. Lokasi event memakai nama restoran dan koordinat response jika tersedia; alamat jalan tidak dibuat atau ditebak. Event menggunakan `Asia/Jakarta`/WIB. Export dinonaktifkan dan error ditampilkan bila tanggal atau waktu rekomendasi tidak valid. Untuk takeaway, deskripsi menyebut tidak ada durasi makan di tempat dan tetap memakai waktu tunggu dari rekomendasi.
+
+Uji fitur dengan `cd frontend; npm test` (termasuk `src/utils/calendarExport.test.ts`), lalu `npm run build`.
 
 ## STB
 

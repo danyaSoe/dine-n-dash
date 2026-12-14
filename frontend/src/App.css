@@ -172,6 +172,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .recommendation-details dt { color: #7b867b; font-size: 0.8rem; line-height: 1.35; }
 .recommendation-details dd { margin: .22rem 0 0; color: var(--ink); font-size: 0.8rem; font-weight: 600; }
 .recommendation-data-quality { margin: .4rem 0 0; color: #798377; font-size: 0.8rem; line-height: 1.45; }
+.calendar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-top: auto; padding-top: .9rem; border-top: 1px solid #dedfd3; }
+.calendar-action { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: .45rem; padding: .55rem .85rem; border: 1px solid var(--green); border-radius: .65rem; font: inherit; font-size: .82rem; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; transition: background .18s, color .18s, border-color .18s; }
+.calendar-action .ui-icon { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
+.calendar-action-primary { background: var(--green); color: white; }
+.calendar-action-secondary { background: transparent; color: var(--green); }
+.calendar-action-primary:hover { background: var(--ink); border-color: var(--ink); }
+.calendar-action-secondary:hover:not(:disabled) { background: var(--green-soft); }
+.calendar-action:focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+.calendar-action:disabled { border-color: #dfe5d9; background: #dfe5d9; color: #687466; cursor: not-allowed; }
+.calendar-feedback { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.45; }
+.calendar-error { color: var(--error); }
 .unavailable-reasons { margin-top: .9rem; padding: .7rem 0; border-top: 1px solid var(--line); }
 .unavailable-reasons h3 { margin: 0; font-size: 0.8rem; font-weight: 600; }
 .unavailable-reasons ul { display: grid; gap: .3rem; margin: .4rem 0 0; padding-left: 1rem; color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
@@ -312,6 +323,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .recommendation-details dt { font-size: 0.8rem; }
   .recommendation-details dd { font-size: 0.8rem; }
   .recommendation-data-quality { font-size: 0.8rem; }
+  .calendar-actions { align-items: stretch; flex-direction: column; }
+  .calendar-action { width: 100%; }
   .external-card-grid { grid-template-columns: 1fr; }
 }
 /* Shared motion for actions */
